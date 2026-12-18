@@ -19,8 +19,8 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
-    "prepare": "tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/stamp-build.mjs && chmod +x dist/cli.js",
+    "prepare": "tsc -p tsconfig.build.json && node scripts/stamp-build.mjs",
     "check": "biome check --error-on-warnings . && tsc --noEmit && vitest run",
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc --noEmit",

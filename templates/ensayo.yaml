@@ -1,13 +1,24 @@
 # Paperfolk · ensayo general de pre-lanzamiento.
 # Responde a «¿qué pasa si mañana entrego a estos clientes?». Rellénalo antes
 # de sellar (paperfolk seal): después, cualquier cambio queda registrado.
+# Compruébalo sin sellar con: paperfolk seal --dry-run
+# Obligatorio: version, producto.nombre, producto.revision, zona_horaria y
+# snapshot (command, read_only, read_only_how). El resto es opcional. Una
+# clave desconocida es un error: casi siempre es una errata.
 version: 1
 
 producto:
   nombre: Comanda # cómo lo llama el cliente
   revision: main@3f2a9c1 # commit exacto que se ensaya (git rev-parse --short HEAD)
-  url: http://127.0.0.1:5173 # entorno local desechable, nunca producción
-  repo: ../comanda # checkout local: check comprueba las referencias archivo:línea
+  url: http://127.0.0.1:5173 # entorno desechable (local o demo remota), nunca producción
+  # Checkout limpio en `revision` (git worktree add): check comprueba ahí cada
+  # archivo:línea y avisa si está sucio, en otro commit o no es git (git archive).
+  repo: ../comanda
+  # Producto en varios repositorios: usa `repos` en lugar de `repo`, y cita el
+  # código con el nombre delante (backend/src/x.ts:12, web/app/y.ts:40).
+  # repos:
+  #   backend: ../comanda-backend
+  #   web: ../comanda-web
 
 zona_horaria: Europe/Madrid
 responsable: Ana (producto) # quién decide la entrega con el acta en la mano
@@ -25,6 +36,8 @@ snapshot:
     Usuario de Postgres paperfolk_ro con solo SELECT, y cada consulta dentro
     de BEGIN TRANSACTION READ ONLY.
   ignore_fields: [captured_at, updated_at, last_seen_at]
+  # Campo que el diff muestra junto al id: wines[id=7] (Alcorta Crianza).
+  label_field: name
 
 # Qué hay que retirar al terminar (lo ejecuta el agente, no Paperfolk).
 desmontaje:

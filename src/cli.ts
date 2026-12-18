@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkCommand } from "./commands/check.js";
+import { coverageCommand } from "./commands/coverage.js";
 import { initCommand } from "./commands/init.js";
 import { reportCommand } from "./commands/report.js";
 import { sealCommand } from "./commands/seal.js";
@@ -15,12 +17,18 @@ import { EXIT, type Io, VERSION } from "./io.js";
 const USAGE = `paperfolk ${VERSION} · ensayo general de pre-lanzamiento
 
 Uso:
-  paperfolk init [--out <dir>] [--force]          crea la carpeta del ensayo y SKILL.md
-  paperfolk seal [--dir <dir>] [--force]          valida y sella fichas, apuestas y brazo-a.md
+  paperfolk init [--out <dir>] [--force] [--map]  crea la carpeta del ensayo y SKILL.md
+                                                  (--map añade mapa.yaml)
+  paperfolk seal [--dir <dir>] [--force] [--dry-run]
+                                                  valida y sella fichas, apuestas y brazo-a.md
+                                                  (--dry-run solo valida, no escribe)
   paperfolk snapshot <tag> [--dir <dir>] [--diff <tag-previo>] [--after-intervention]
                                                   lee el estado (solo lectura) y lo compara
   paperfolk check [--dir <dir>] [--json]          juzga acta.json y calcula el veredicto
   paperfolk report [--dir <dir>] [--out <file>]   genera acta.html (1 página)
+  paperfolk coverage --map <mapa.yaml> --runs <dir1,dir2,...> [--out <file>] [--json]
+                                                  suma varios ensayos contra el mapa: mapa.html
+  paperfolk --version                             versión y commit del binario
 
 Códigos de salida: 0 entregar (con o sin ayuda) · 1 algún cliente no se entrega ·
 3 sin base para decidir · 2 error de configuración, validación o integridad.`;
@@ -35,6 +43,34 @@ function expect(positionals: ReadonlyArray<string>, count: number): void {
   }
 }
 
+function coverage(args: string[], io: Io): Promise<number> {
+  const options = {
+    map: { type: "string" },
+    runs: { type: "string" },
+    out: { type: "string" },
+    json: { type: "boolean", default: false },
+  } as const;
+  const { values, positionals } = parseArgs({
+    args,
+    strict: true,
+    allowPositionals: true,
+    options,
+  });
+  expect(positionals, 0);
+  if (values.map === undefined || values.runs === undefined) {
+    throw new UsageError([
+      "coverage necesita --map <mapa.yaml> y --runs <dir1,dir2,...>",
+      "",
+      USAGE,
+    ]);
+  }
+  const runs = values.runs
+    .split(",")
+    .map((run) => run.trim())
+    .filter((run) => run !== "");
+  return coverageCommand({ map: values.map, runs, out: values.out, json: values.json }, io);
+}
+
 async function dispatch(command: string, args: string[], io: Io): Promise<number> {
   const at = (dir: string) => resolve(io.cwd, dir);
   const parse = { args, strict: true, allowPositionals: true } as const;
@@ -42,16 +78,19 @@ async function dispatch(command: string, args: string[], io: Io): Promise<number
     case "init": {
       const options = {
         out: { type: "string", default: "paperfolk-rehearsal" },
+        map: { type: "boolean", default: false },
         ...FORCE,
       } as const;
       const { values, positionals } = parseArgs({ ...parse, options });
       expect(positionals, 0);
-      return initCommand({ out: values.out, force: values.force }, io);
+      return initCommand({ out: values.out, force: values.force, map: values.map }, io);
     }
     case "seal": {
-      const { values, positionals } = parseArgs({ ...parse, options: { ...DIR, ...FORCE } });
+      const options = { ...DIR, ...FORCE, "dry-run": { type: "boolean", default: false } } as const;
+      const { values, positionals } = parseArgs({ ...parse, options });
       expect(positionals, 0);
-      return sealCommand({ dir: at(values.dir), force: values.force }, io);
+      const dryRun = values["dry-run"];
+      return sealCommand({ dir: at(values.dir), force: values.force, dryRun }, io);
     }
     case "snapshot": {
       const options = {
@@ -80,8 +119,27 @@ async function dispatch(command: string, args: string[], io: Io): Promise<number
       const out = values.out === undefined ? undefined : at(values.out);
       return reportCommand({ dir: at(values.dir), out }, io);
     }
+    case "coverage":
+      return coverage(args, io);
     default:
       throw new UsageError([`comando desconocido: ${command}`, "", USAGE]);
+  }
+}
+
+// dist/build.json is written by the build; without it the version stays plain.
+function versionLine(): string {
+  try {
+    const build: unknown = JSON.parse(
+      readFileSync(new URL("./build.json", import.meta.url), "utf8"),
+    );
+    const commit =
+      typeof build === "object" && build !== null ? Reflect.get(build, "commit") : null;
+    const dirty =
+      typeof build === "object" && build !== null && Reflect.get(build, "dirty") === true;
+    if (typeof commit !== "string" || commit === "") return VERSION;
+    return `${VERSION} (${commit}${dirty ? ", con cambios sin commit" : ""})`;
+  } catch {
+    return VERSION;
   }
 }
 
@@ -92,7 +150,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     return command === undefined ? EXIT.usage : EXIT.ok;
   }
   if (command === "--version" || command === "-v") {
-    io.out(VERSION);
+    io.out(versionLine());
     return EXIT.ok;
   }
   try {

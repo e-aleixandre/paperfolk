@@ -44,35 +44,53 @@ con tus herramientas. El protocolo sale de dos ensayos reales en productos inter
 1. `paperfolk init --out paperfolk-rehearsal` y trabaja dentro (`cd paperfolk-rehearsal`).
    Añade la carpeta a `.gitignore` del repo: el expediente es privado.
 2. Con el equipo, escribe **una ficha por cliente** en `fichas/` (copia `ficha-1.yaml`):
-   quién es, su punto de partida (cuenta vacía, precargada…), roles y dispositivos,
-   **promesas vendidas** con `id` estable y `critica: true|false`, y los encargos del
-   **Día 1** y **Día 2** en lenguaje de negocio. Incluye al menos una cuenta vacía:
-   es la ficha que más rinde.
+   quién es, su punto de partida (cuenta vacía, precargada…), roles y dispositivos
+   (`escritorio`, `tableta` o `móvil`; una persona con dos aparatos son dos roles y
+   un solo Cliente ciego que cambia de viewport; si la ficha dice «móvil u ordenador»,
+   elige uno y dilo en `perfil`), **promesas vendidas** con `id` estable y
+   `critica: true|false`, y los encargos del **Día 1** y **Día 2** en lenguaje de
+   negocio. Marca `muta_estado: true` en cada promesa que escribe datos (alta,
+   agotado, borrado…): `check` no la dará por verificada solo con capturas. Incluye
+   al menos una cuenta vacía: es la ficha que más rinde. Si no la hay, no la finjas:
+   decláralo en `no_ensayado` del acta.
 3. Rellena `ensayo.yaml`: producto, `revision` (commit exacto), `repo` (checkout
-   local, para comprobar `archivo:línea`), lector de estado y desmontaje.
+   **limpio en `revision`**: `git worktree add` (o `git archive`, y el acta avisará
+   de que no se puede comprobar el commit), nunca un checkout
+   sucio en otra rama; con varios repositorios usa `repos: { backend: …, web: … }`
+   y cita `backend/…`, `web/…`), lector de estado (`label_field: name` para diffs
+   legibles) y desmontaje. Valida con `paperfolk seal --dry-run` antes de seguir:
+   no escribe nada.
 4. Pide al responsable sus **apuestas** en `apuestas.md`: qué cree que fallará, qué
-   funcionará y qué no se podrá ensayar.
+   funcionará y qué no se podrá ensayar. Son opcionales: si no las da antes de
+   sellar, **borra** `apuestas.md` y dilo en tu respuesta; no selles la plantilla
+   (`seal` y el acta avisarían).
 
 ## Fase 1 · Brazo A: solo código (≈5 min, 0 navegadores)
 
 Un subagente lee el repo contra las fichas y escribe `brazo-a.md`: por cada promesa,
-qué código la sostiene y qué riesgo ve, con `archivo:línea`. Sin ejecutar nada y sin
-leer `apuestas.md`. **Verifica tú** cada afirmación grave abriendo la línea citada (en
-TableRim un subagente afirmó algo falso).
+qué código la sostiene y qué riesgo ve, con `archivo:línea` completo desde la raíz de
+`repo` (o con el prefijo de `repos`). Sin ejecutar nada y sin leer `apuestas.md`.
+**Verifica tú** cada afirmación grave abriendo la línea citada (en TableRim y en
+Winerim un subagente afirmó algo falso).
 
 Después: `paperfolk seal`. Desde aquí, fichas, `ensayo.yaml`, `apuestas.md` y
 `brazo-a.md` quedan congelados (SHA-256 en `seal.json`). Si de verdad hay que
 cambiarlos, `paperfolk seal --force` deja el sello anterior en `history`.
 
-## Fase 2 · Entorno local (≈5 min)
+## Fase 2 · Entorno (≈5 min)
 
 1. Levanta un entorno **desechable** (nunca producción) con todos sus procesos:
    API, web, _workers_, colas, cron. Anota cada PID, contenedor y puerto que crees.
+   Si ya hay una demo remota levantada, sigue «Entorno remoto» en Variantes.
 2. Usa un origen por cuenta si comparten cookies (`f1.lvh.me`, `f2.lvh.me`…): en
    `localhost` las sesiones se pisan.
 3. Crea las cuentas y su punto de partida **por la vía oficial** (UI o API).
 4. Copia `snapshot.example.sh` a `snapshot.sh` y adapta la consulta: un JSON con una
-   colección por entidad de negocio y `id` estable en cada elemento.
+   colección por entidad de negocio y `id` estable en cada elemento. El lector tiene
+   que ver **también lo que el comensal no ve** (inactivos, borradores, ocultos): un
+   lector de la API pública convierte un alta fallida en «0 altas» y no distingue
+   borrado de ocultado. No lo cambies a mitad: `check` rechaza citar snapshots
+   leídos con lectores distintos.
 5. Humo: una captura de cada cuenta en su dispositivo. Luego `paperfolk snapshot S_0`.
 
 ## Fase 3 · Clientes ciegos en dos actos (≈15 min)
@@ -90,9 +108,10 @@ qué lograste, qué no y por qué, con una captura en cada paso que importe
 ```
 
 El Cliente trabaja en su caja (p. ej. `/tmp/paperfolk-box-F1`), no en la carpeta del
-ensayo. Al cerrar cada acto, **copia tú** su diario a `diarios/<ficha>-dia<N>.md` y sus
-capturas a `capturas/<ficha>/` dentro de la carpeta del ensayo: `check` solo acepta
-capturas que estén ahí y sean imágenes de verdad.
+ensayo; pídele `diario-dia<N>.md` y `capturas/` en la raíz de su caja. Al cerrar cada
+acto, **copia tú** su diario a `diarios/<ficha>-dia<N>.md` y sus capturas a
+`capturas/<ficha>/` dentro de la carpeta del ensayo: `check` solo acepta capturas que
+estén ahí y sean imágenes de verdad.
 
 1. **Acto 1 (Día 1).** Al terminar: `paperfolk snapshot S_1 --diff S_0`.
 2. **Noche del Regidor.** Lee diarios y diff. Si un cliente quedó bloqueado y el
@@ -109,7 +128,10 @@ capturas que estén ahí y sean imágenes de verdad.
 ## Fase 4 · Triaje escéptico, acta y desmontaje (≈5 min)
 
 1. **Triaje.** Cada queja de un Cliente es un _candidato_. Se confirma solo con
-   navegador **y** estado (snapshot/diff) **o** código. Busca activamente la
+   navegador **y** estado (snapshot/diff) **o** código. **Contrasta el diario con sus
+   propias capturas** antes de creerlo: en Winerim un diario decía «Sí por defecto»
+   y su captura (y el código) decían «No». Si diario y captura discrepan, manda la
+   captura; si no hay captura del paso, es un candidato sin confirmar. Busca activamente la
    explicación inocente: artefacto del entorno (worker sin arrancar, datos por SQL,
    cookie compartida, hora fuera de servicio) o falso positivo (dos mesas pegadas no
    son mesas solapadas). Lo que no se confirma va a `descartados`, nunca arriba.
@@ -118,6 +140,7 @@ capturas que estén ahí y sean imágenes de verdad.
    con el mismo bloqueo que el `area` del hallazgo) o `friccion` (cuesta, pero la
    promesa se cumple). Un cliente con hallazgos de `area: entrega` no puede salir
    `entregar` a secas: escribe la guía o configuración en `condiciones_entrega`.
+   `promesa` es opcional en una `friccion` que no toca ninguna promesa vendida.
 2. **Estado de cada promesa** de cada ficha:
    - `verificada`: el cliente lo consiguió y la evidencia lo respalda.
    - `fallida` + `bloqueo`: `producto` (hay que cambiar el código), `oferta` (lo
@@ -130,7 +153,13 @@ capturas que estén ahí y sean imágenes de verdad.
      - `rescate` + `bloqueo_original` (`producto`/`oferta`): soporte hizo lo que el
        cliente no podía. Arrastra el bloqueo.
    - `no_ensayada` + `motivo`: no hubo forma de probarlo (reloj, canal de
-     mensajería, offline, otro aparato…).
+     mensajería, offline, otro aparato…). Sale sola en «No ensayado» del acta: no
+     la repitas en `no_ensayado[]`, que es para lo que **no** está en las fichas.
+   - Una `verificada` (o `tras_intervencion` por `configuracion_entrega`) con
+     `muta_estado: true` cita un `diff` con `cambio` (lo más exacto posible:
+     `wines[id=324144].vintage`, no `wines`, que con varios clientes cambia casi
+     siempre) o un `snapshot` cuyo `campo` tenga otro valor que en `S_0`. Si el lector de verdad no puede verlo, escribe por qué en
+     `sin_lector`: queda como aviso en el acta.
 3. Escribe `acta.json` (ver abajo) y ejecuta `paperfolk check`. Solo la salida `2`
    es un error que corregir; `1` (algún `no_entregar`) y `3` (algún
    `sin_base_para_decidir`) son veredictos válidos. **No maquilles estados para
@@ -232,10 +261,46 @@ anterior al primer sello o un diff va hacia atrás.
 ```
 
 Rutas de evidencia: las capturas, dentro de `capturas/` de la carpeta del ensayo; el
-código, relativo a `producto.repo` (que no puede ser la carpeta del ensayo). Nunca `..`.
+código, relativo a `producto.repo` o con el nombre de `producto.repos` delante (que no
+pueden ser la carpeta del ensayo). Nunca `..`. El `cambio` de una evidencia `diff`
+tiene que ser una ruta (o prefijo) que de verdad cambia en ese diff; si no, `check`
+lo rechaza y te dice qué rutas cambian.
 Los diffs que citas se recalculan desde los dos snapshots (el previo antes que el
 siguiente); el `diff-*.txt` que genera `snapshot --diff` tiene que existir porque el
 acta lo enlaza. Cada hallazgo es una frase de negocio, no un volcado técnico.
+
+## Variantes
+
+**Entorno remoto ya levantado** (demo del cliente, staging). No lo levantas ni lo
+apagas: anota en `ensayo.yaml` la URL y quién lo mantiene, y en `desmontaje` lo que
+tú creas (cuentas, datos de prueba, sesiones), nunca PIDs ajenos. Pide permiso
+antes de escribir en él. Aísla cada ficha con un perfil de navegador propio (otro
+contexto de Playwright): en un mismo origen remoto no puedes usar `f1.lvh.me`. El
+lector de estado va por una vía de solo lectura que te den (usuario de solo lectura,
+endpoint de administración de lectura); si solo tienes la API pública, dilo en
+`read_only_how` y ten en cuenta que no ve inactivos.
+
+**Una sola cuenta compartida, en secuencia.** Si no hay una cuenta por ficha, las
+fichas dejan de ser independientes: el estado de F1 es el punto de partida de F2.
+Dilo en `punto_de_partida` de cada ficha («tras F1»). Corre los Clientes **uno tras
+otro**, nunca en paralelo, y toma un snapshot entre cada uno para poder atribuir los
+cambios: `S_0`, `S_1F1`, `S_1F2`, `S_1F3` (las etiquetas no llevan `-`), y cita en
+cada promesa el diff de su tramo (`S_1F1 → S_1F2` para F2). No acredites como
+independientes dos altas hechas sobre la misma cuenta, y una promesa que «ya hizo
+otra ficha» es `no_ensayada` con ese motivo.
+
+**Modo feature** («¿está sólida esta función antes de mergear?», ~10 min). Una o dos
+fichas con las promesas sacadas de los **criterios de aceptación** de la feature
+(flujo feliz, móvil, rol sin permiso, recarga o doble envío), un solo acto (`dia_2`
+vacío) y `S_0 → S_1`. El Brazo A lee **solo el diff de la rama** y el código que toca.
+`apuestas.md` es opcional. Al presentar el acta, di que es el resultado de esa
+función, nunca «el producto está listo».
+
+**Producto entero** (varias tandas). Escribe `mapa.yaml` (`paperfolk init --map`) con
+las capacidades del producto y corrígelo con el responsable antes de empezar; cada
+tanda es una carpeta de ensayo normal cuyas promesas citan su `capacidad`. Tras cada
+tanda, `paperfolk coverage --map mapa.yaml --runs <tandas>` dice qué falta: propón
+la siguiente tanda con los huecos críticos.
 
 ## Adaptación por arnés
 

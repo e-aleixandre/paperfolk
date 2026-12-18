@@ -1,5 +1,5 @@
 import { coherencia } from "./coherence.js";
-import { diffSnapshots, underPath } from "./diff.js";
+import { type Cambio, diffSnapshots, underPath } from "./diff.js";
 import { type Parsed, type Problem, parseWith } from "./issues.js";
 import {
   type Acta,
@@ -9,6 +9,8 @@ import {
   type Ficha,
   type FichaActa,
   type Manifest,
+  type PromesaActa,
+  type PromesaFicha,
   type Seal,
   SealSchema,
 } from "./schemas.js";
@@ -32,8 +34,8 @@ export type SnapshotInfo = {
 export type EvidenceProbe = {
   /** An image file (by its first bytes), not a symlink, inside the rehearsal folder. */
   image(ruta: string): boolean;
-  /** Line count of a file in the product repo, or null when it is not there. */
-  codeLines(ruta: string): number | null;
+  /** Line count of a file in a declared product checkout, or null when it is not there. */
+  codeLines(repo: string, ruta: string): number | null;
   /** Every snapshots/<tag>.json on disk. */
   readonly snapshots: ReadonlyArray<SnapshotInfo>;
   /** Whether snapshots/diff-<de>-<a>.txt exists, so the acta can link to it. */
@@ -52,6 +54,8 @@ export type CheckInput = {
   /** Parsed acta.json, or null when the file is missing. */
   readonly acta: unknown;
   readonly probe: EvidenceProbe;
+  /** Integrity notices found by the shell (checkout state, unfilled bets). */
+  readonly avisos?: ReadonlyArray<string>;
 };
 
 export type FichaEvaluada = {
@@ -80,20 +84,47 @@ export function parseCodeRef(ref: string): { file: string; start: number; end: n
   return { file: ref.slice(0, at), start: first, end: end === undefined ? first : Number(end) };
 }
 
-/** Whether a dotted field exists in snapshot data (or appears in a text snapshot). */
-export function hasField(data: unknown, campo: string): boolean {
-  if (typeof data === "string") return data.includes(campo);
+/**
+ * A dotted field of snapshot data as comparable text, or null when it is not
+ * there. In a text snapshot the field is a fragment: present or not.
+ */
+export function fieldValue(data: unknown, campo: string): string | null {
+  if (typeof data === "string") return data.includes(campo) ? "presente" : null;
   let current: unknown = data;
   for (const key of campo.split(".")) {
     if (typeof current !== "object" || current === null || !Object.hasOwn(current, key)) {
-      return false;
+      return null;
     }
     current = Reflect.get(current, key);
   }
-  return true;
+  return JSON.stringify(current) ?? "undefined";
 }
 
-type Ctx = { readonly input: CheckInput; readonly problemas: Problem[] };
+/** Whether a dotted field exists in snapshot data (or appears in a text snapshot). */
+export const hasField = (data: unknown, campo: string): boolean => fieldValue(data, campo) !== null;
+
+/** Which declared checkout a code path belongs to, and the path inside it. */
+export function repoDe(
+  producto: Ensayo["producto"],
+  file: string,
+): { readonly repo: string; readonly ruta: string } | string {
+  if (producto.repos !== undefined) {
+    const slash = file.indexOf("/");
+    const name = slash < 0 ? "" : file.slice(0, slash);
+    const repo = Object.hasOwn(producto.repos, name) ? producto.repos[name] : undefined;
+    if (repo !== undefined) return { repo, ruta: file.slice(slash + 1) };
+    const names = Object.keys(producto.repos).join(", ");
+    return `${file} no empieza por un repositorio de producto.repos (${names}/…)`;
+  }
+  if (producto.repo !== undefined) return { repo: producto.repo, ruta: file };
+  return `declara producto.repo (o producto.repos) en ensayo.yaml para comprobar ${file}`;
+}
+
+type Ctx = {
+  readonly input: CheckInput;
+  readonly problemas: Problem[];
+  readonly avisos: string[];
+};
 
 const add = (ctx: Ctx, donde: string, mensaje: string): void => {
   ctx.problemas.push({ donde, mensaje });
@@ -101,11 +132,10 @@ const add = (ctx: Ctx, donde: string, mensaje: string): void => {
 
 function codigoProblem(ref: string, ctx: Ctx): string | null {
   const parsed = parseCodeRef(ref);
-  if (ctx.input.ensayo.producto.repo === undefined) {
-    return `declara producto.repo en ensayo.yaml para comprobar ${ref}`;
-  }
+  const where = repoDe(ctx.input.ensayo.producto, parsed.file);
+  if (typeof where === "string") return where;
   if (parsed.end < parsed.start) return `el rango de ${ref} va hacia atrás`;
-  const lines = ctx.input.probe.codeLines(parsed.file);
+  const lines = ctx.input.probe.codeLines(where.repo, where.ruta);
   if (lines === null) return `${parsed.file} no existe en el repositorio`;
   return parsed.end > lines
     ? `${ref} apunta más allá del final de ${parsed.file} (${lines} líneas)`
@@ -114,6 +144,16 @@ function codigoProblem(ref: string, ctx: Ctx): string | null {
 
 const snapshotOf = (ctx: Ctx, tag: string): SnapshotInfo | undefined =>
   ctx.input.probe.snapshots.find((s) => s.tag === tag);
+
+const cambiosDe = (before: SnapshotInfo, after: SnapshotInfo, ctx: Ctx): Cambio[] => {
+  const { ignore_fields, label_field } = ctx.input.ensayo.snapshot;
+  return diffSnapshots(before.data, after.data, ignore_fields, label_field);
+};
+
+// The exact path, or a prefix of it; the readable path of the .txt
+// («wines[id=7] (Alcorta).soldout») only as a whole, since its label is data.
+const cambiaEn = (cambios: ReadonlyArray<Cambio>, cambio: string): boolean =>
+  cambios.some((c) => underPath(c.ruta, cambio) || c.legible === cambio);
 
 // The changes are recomputed from the two snapshots, never read from the
 // diff file, so a hand-written diff proves nothing.
@@ -132,12 +172,14 @@ function diffProblem(de: string, a: string, cambio: string | undefined, ctx: Ctx
   if (!ctx.input.probe.diffFile(de, a)) {
     return `falta snapshots/diff-${de}-${a}.txt: ejecuta paperfolk snapshot ${a} --diff ${de}`;
   }
-  const paths = diffSnapshots(before.data, after.data, ctx.input.ensayo.snapshot.ignore_fields).map(
-    (c) => c.ruta,
-  );
-  return cambio === undefined || paths.some((ruta) => underPath(ruta, cambio))
-    ? null
-    : `el diff ${de} → ${a} no tiene ningún cambio en «${cambio}»`;
+  const cambios = cambiosDe(before, after, ctx);
+  const paths = cambios.map((c) => c.ruta);
+  if (cambio === undefined || cambiaEn(cambios, cambio)) return null;
+  if (paths.length === 0)
+    return `el diff ${de} → ${a} está vacío: no prueba ningún cambio en «${cambio}»`;
+  const some = paths.slice(0, 3).map((ruta) => `«${ruta}»`);
+  const more = paths.length > 3 ? ` y ${paths.length - 3} más` : "";
+  return `el diff ${de} → ${a} no tiene ningún cambio en «${cambio}»: cambia ${some.join(", ")}${more}`;
 }
 
 /** Why an evidence cannot be verified on disk, or null when it can. */
@@ -170,6 +212,49 @@ function checkEvidencias(list: ReadonlyArray<Evidencia>, donde: string, ctx: Ctx
   });
 }
 
+// Whether an evidence shows that what this promise names changed: a diff
+// whose `cambio` really changes, or a snapshot `campo` whose value differs
+// from the first snapshot. With several customers a diff is rarely empty, so
+// "something changed" proves nothing about this one.
+function pruebaEstado(e: Evidencia, ctx: Ctx): boolean {
+  if (e.tipo === "snapshot") {
+    const snaps = [...ctx.input.probe.snapshots];
+    const first = snaps.sort((x, y) => Date.parse(x.taken_at) - Date.parse(y.taken_at))[0];
+    const at = snapshotOf(ctx, e.tag);
+    if (e.campo === undefined || first === undefined || at === undefined) return false;
+    const now = fieldValue(at.data, e.campo);
+    return first.tag !== e.tag && now !== null && now !== fieldValue(first.data, e.campo);
+  }
+  if (e.tipo !== "diff" || e.cambio === undefined) return false;
+  const before = snapshotOf(ctx, e.de);
+  const after = snapshotOf(ctx, e.a);
+  if (before === undefined || after === undefined) return false;
+  return cambiaEn(cambiosDe(before, after, ctx), e.cambio);
+}
+
+// A promise that writes state is not verified by what the screen showed: a
+// "Saved" toast over a failed write looks the same in a screenshot. This
+// holds for a plain verification and for one that needed a delivery setup.
+function checkMutacion(promesa: PromesaFicha, pa: PromesaActa, at: string, ctx: Ctx): void {
+  if (promesa.muta_estado !== true) return;
+  const holds =
+    pa.estado === "verificada" ||
+    (pa.estado === "tras_intervencion" && pa.intervencion.tipo === "configuracion_entrega");
+  if (!holds) return;
+  if (pa.evidencias.some((e) => pruebaEstado(e, ctx))) return;
+  if (pa.sin_lector === undefined) {
+    add(
+      ctx,
+      at,
+      "muta el estado (muta_estado: true) y nada prueba el cambio: cita un diff con cambio (la ruta que cambió) o un snapshot con un campo distinto del primer snapshot, o explica en sin_lector por qué el lector no lo ve",
+    );
+  } else {
+    ctx.avisos.push(
+      `${promesa.id} cambia el estado y se dio por buena sin lector: ${pa.sin_lector}`,
+    );
+  }
+}
+
 function evaluarFicha(fichaArchivo: FichaArchivo, fa: FichaActa, ctx: Ctx): FichaEvaluada {
   const { ficha, archivo } = fichaArchivo;
   const donde = `acta.json → fichas[${ficha.id}]`;
@@ -189,6 +274,7 @@ function evaluarFicha(fichaArchivo: FichaArchivo, fa: FichaActa, ctx: Ctx): Fich
       add(ctx, at, "promesa repetida");
     } else {
       if (pa.estado !== "no_ensayada") checkEvidencias(pa.evidencias, at, ctx);
+      checkMutacion(promesa, pa, at, ctx);
       resultados.push({ promesa, acta: pa });
     }
   }
@@ -288,7 +374,7 @@ function parseSeal(input: CheckInput, ctx: Ctx): Seal | null {
 }
 
 export function checkActa(input: CheckInput): CheckResult {
-  const ctx: Ctx = { input, problemas: [] };
+  const ctx: Ctx = { input, problemas: [], avisos: [...(input.avisos ?? [])] };
   const seal = parseSeal(input, ctx);
   if (input.acta === null) {
     add(
@@ -311,5 +397,5 @@ export function checkActa(input: CheckInput): CheckResult {
   });
   if (problemas.length > 0) return { ok: false, problemas };
   const exit = exitFor(fichas.map((f) => f.calculo.veredicto));
-  return { ok: true, acta: parsed.value, seal, fichas, avisos, exit };
+  return { ok: true, acta: parsed.value, seal, fichas, avisos: [...ctx.avisos, ...avisos], exit };
 }

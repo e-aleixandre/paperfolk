@@ -67,7 +67,7 @@ export const snapshots = [
 
 export const probe: EvidenceProbe = {
   image: (ruta) => ruta === "capturas/ok.png",
-  codeLines: (ruta) => (ruta === "src/app.ts" ? 100 : null),
+  codeLines: (repo, ruta) => (repo === "repo" && ruta === "src/app.ts" ? 100 : null),
   snapshots,
   diffFile: (de, a) => de === "S_0" && a === "S_1",
 };

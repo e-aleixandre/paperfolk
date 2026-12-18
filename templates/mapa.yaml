@@ -1,0 +1,49 @@
+# Mapa del producto (opcional): solo para medir cuánto producto cubren varios
+# ensayos con `paperfolk coverage --map mapa.yaml --runs ensayos/a,ensayos/b`.
+# Una fila por capacidad de negocio que pueda fallar por separado. Nada de
+# clics, rutas ni selectores. Lo redacta el Brazo A leyendo rutas, menús por
+# rol, trabajos en segundo plano e integraciones, y lo corrige el responsable
+# antes del primer ensayo.
+#
+# Campos de cada capacidad (todos obligatorios salvo el último):
+#   id           estable; las promesas lo citan con `capacidad: <id>`
+#   dominio      agrupa en mapa.html (alta, carta, sala, stock…)
+#   titulo       el resultado de negocio en una frase
+#   critica      true si sin ella no hay entrega
+#   ensayable    false si este entorno no la puede probar (reloj, canal, aparato…)
+#   motivo_no_ensayable  obligatorio con ensayable: false
+#
+# Cobertura = capacidades ensayables intentadas al menos una vez con evidencia
+# que pasa `paperfolk check`. Un fallo cuenta como cubierto, nunca como
+# aprobado; las no ensayables quedan fuera de los porcentajes.
+version: 1
+producto: Comanda
+revision: main@3f2a9c1 # opcional: avisa si algún ensayo es de otra revisión
+
+capacidades:
+  - id: alta.cuenta-vacia
+    dominio: Alta y carta
+    titulo: Un local nuevo se da de alta y publica su carta sin ayuda.
+    critica: true
+    ensayable: true
+  - id: carta.alergenos
+    dominio: Alta y carta
+    titulo: El comensal ve los alérgenos de cada plato en la carta pública.
+    critica: true
+    ensayable: true
+  - id: reservas.grupo
+    dominio: Reservas
+    titulo: Un grupo de 9 o más pide mesa desde la página pública.
+    critica: true
+    ensayable: true
+  - id: reservas.avisos
+    dominio: Reservas
+    titulo: El comensal recibe confirmación y recordatorio por WhatsApp.
+    critica: false
+    ensayable: false
+    motivo_no_ensayable: No hay canal de WhatsApp en el entorno de ensayo.
+  - id: sala.sentar-movil
+    dominio: Sala
+    titulo: El camarero sienta una reserva desde su móvil.
+    critica: true
+    ensayable: true

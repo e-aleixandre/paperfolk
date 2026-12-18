@@ -46,6 +46,23 @@ h1{font-size:clamp(26px,4vw,38px);line-height:1.12;letter-spacing:-.01em;max-wid
 .cifras .no_entregar dd{color:var(--oxido)}.cifras .sin_base_para_decidir dd{color:var(--suave)}
 .cifras .entregar_con_ayuda dd{color:var(--plano)}.cifras .entregar dd{color:var(--ok)}
 
+.primero{margin-top:18px;border:2px solid var(--tinta);background:#fbf8ef;padding:12px 16px 10px}
+.primero h2{font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.12em;margin:0 0 6px}
+.primero li{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:6px 0;border-top:1px dotted var(--fina)}
+.primero li:first-child{border-top:0}
+.primero strong{font:700 15.5px/1.3 var(--serif)}
+.primero small{display:block;font:11.5px/1.4 var(--mono);color:var(--suave);margin-top:1px}
+.primero .nada{margin:0}
+.primero .mas{margin:6px 0 0;font-size:13px;color:var(--suave)}
+.niv{font:700 10.5px/1.9 var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.niv.no_entregar{color:var(--oxido)}.niv.sin_base_para_decidir{color:var(--suave)}.niv.entregar_con_ayuda{color:var(--plano)}
+.nivel{margin:8px 0 0;font:600 10.5px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--suave)}
+.nivel+.motivos{margin-top:2px}
+details.plegado{margin-top:10px;border:1px solid var(--linea)}
+details.plegado>summary{cursor:pointer;padding:9px 14px;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--suave)}
+details.plegado>summary:focus-visible{outline:3px solid var(--plano);outline-offset:2px}
+details.plegado[open]>summary{border-bottom:1px solid var(--linea)}
+details.plegado>.hallazgos,details.plegado>.lista{border:0}
 .avisos{margin-top:16px;border:1px solid var(--oxido);border-left:6px solid var(--oxido);background:var(--oxido-f);padding:10px 14px;font-size:14px}
 .avisos strong{display:block;font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--oxido);margin-bottom:2px}
 .sello{display:inline-block;border:2px solid currentColor;font:700 11.5px/1 var(--mono);letter-spacing:.12em;padding:4px 7px 3px;text-transform:uppercase;transform:rotate(-1.5deg);white-space:nowrap}
@@ -123,6 +140,8 @@ tbody th p{font:400 13.5px/1.45 var(--sans);margin:8px 0 0;color:#3a362d}
   .tabla td{border-bottom:1px solid var(--fina)}
   .tabla td::before{content:attr(data-l);display:block;font:11px/1.6 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin-bottom:4px}
   .promesas li{grid-template-columns:96px 1fr}
+  .primero{padding:10px 12px 8px}
+  .primero li{grid-template-columns:1fr;gap:0}
   .hallazgos li{grid-template-columns:28px 1fr;gap:10px;padding:12px}
   .num{font-size:20px}
   .dos{grid-template-columns:1fr;gap:0}

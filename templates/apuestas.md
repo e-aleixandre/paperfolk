@@ -2,6 +2,9 @@
 
 Escríbelas **antes** de sellar (`paperfolk seal`) y antes de que ningún
 Cliente ciego abra el navegador. Después no se tocan: el sello lo comprueba.
+Son opcionales: si el responsable no las da (o es una prueba de una feature),
+borra este archivo. Si lo sellas con los marcadores `<…>` sin rellenar, `seal`
+y `check` lo avisan y el acta lo muestra.
 
 Responsable: <nombre> · Fecha: <AAAA-MM-DD HH:MM>
 

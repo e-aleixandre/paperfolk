@@ -2,16 +2,19 @@ import { readdir } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import type { CheckResult, EvidenceProbe, SnapshotInfo } from "../core/check.js";
 import { checkActa } from "../core/check.js";
+import { avisoApuestas } from "../core/integridad.js";
 import { formatProblem, parseWith } from "../core/issues.js";
 import { type Ensayo, SnapshotFileSchema } from "../core/schemas.js";
 import {
   assertPlainDir,
   isImageInside,
   isRegularInside,
+  readInside,
   readTextInsideSync,
   UsageError,
   within,
 } from "../fsx.js";
+import { avisosCheckouts, reposDe } from "../git.js";
 import { EXIT, type Io } from "../io.js";
 import { currentManifest, loadJson, loadRehearsal, type Rehearsal } from "../load.js";
 
@@ -37,23 +40,32 @@ async function loadSnapshots(dir: string): Promise<SnapshotInfo[]> {
 }
 
 function makeProbe(dir: string, ensayo: Ensayo, snapshots: SnapshotInfo[]): EvidenceProbe {
-  const repo = ensayo.producto.repo === undefined ? null : resolve(dir, ensayo.producto.repo);
-  if (repo !== null && within(dir, repo)) {
-    throw new UsageError([
-      "ensayo.yaml → producto.repo: no puede ser la carpeta del ensayo ni estar dentro de ella",
-    ]);
+  for (const { nombre, ruta } of reposDe(ensayo)) {
+    if (within(dir, resolve(dir, ruta))) {
+      throw new UsageError([
+        `ensayo.yaml → ${nombre}: no puede ser la carpeta del ensayo ni estar dentro de ella`,
+      ]);
+    }
   }
   return {
     image: (ruta) => isImageInside(dir, ruta),
     // Code inside the rehearsal folder (when it lives in the repo) is not product code.
-    codeLines: (ruta) => {
-      if (repo === null || within(dir, join(repo, ruta))) return null;
+    codeLines: (declared, ruta) => {
+      const repo = resolve(dir, declared);
+      if (within(dir, join(repo, ruta))) return null;
       const text = readTextInsideSync(repo, ruta);
       return text === null ? null : text.replace(/\n$/, "").split("\n").length;
     },
     snapshots,
     diffFile: (de, a) => isRegularInside(dir, `snapshots/diff-${de}-${a}.txt`),
   };
+}
+
+/** Notices shared by seal and check: unfilled bets and doubtful checkouts. */
+export async function integrityNotices(dir: string, rehearsal: Rehearsal): Promise<string[]> {
+  const apuestas = await readInside(dir, "apuestas.md");
+  const aviso = avisoApuestas(apuestas === null ? null : apuestas.toString("utf8"));
+  return [...(aviso === null ? [] : [aviso]), ...avisosCheckouts(dir, rehearsal.ensayo)];
 }
 
 export async function runCheck(
@@ -67,6 +79,7 @@ export async function runCheck(
     acta: await loadJson(dir, "acta.json"),
     manifest: await currentManifest(dir),
     probe: makeProbe(dir, rehearsal.ensayo, await loadSnapshots(dir)),
+    avisos: await integrityNotices(dir, rehearsal),
   });
   return { rehearsal, result };
 }
@@ -83,6 +96,8 @@ function printJson(result: CheckResult, io: Io): number {
     cliente: f.ficha.cliente,
     veredicto: f.calculo.veredicto,
     motivos: f.calculo.motivos,
+    bloqueos: f.calculo.bloqueos,
+    sin_base: f.calculo.sinBase,
     condiciones: f.calculo.condiciones,
   }));
   io.out(JSON.stringify({ ok: true, exit: result.exit, fichas, avisos: result.avisos }, null, 2));
@@ -115,7 +130,8 @@ export async function checkCommand(args: CheckArgs, io: Io): Promise<number> {
   }
   for (const f of result.fichas) {
     io.out(`${f.ficha.id} · ${f.ficha.cliente}: ${f.calculo.veredicto}`);
-    for (const motivo of f.calculo.motivos) io.out(`  motivo: ${motivo}`);
+    for (const motivo of f.calculo.bloqueos) io.out(`  bloquea: ${motivo}`);
+    for (const motivo of f.calculo.sinBase) io.out(`  sin base: ${motivo}`);
     for (const condicion of f.calculo.condiciones) io.out(`  condición: ${condicion}`);
   }
   for (const aviso of result.avisos) io.err(`aviso: ${aviso}`);

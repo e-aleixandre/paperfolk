@@ -85,7 +85,7 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     expect(s1.code).toBe(0);
     expect(s1.stdout).toContain("1 altas · 0 bajas · 0 cambios");
     expect(readFileSync(join(dir, "snapshots/diff-S_0-S_1.txt"), "utf8")).toContain(
-      '+ cuentas[id=taberna-del-puerto].reservas[id=32] = {"estado":"booked","id":32,"personas":10}',
+      "+ cuentas[id=taberna-del-puerto].reservas[id=32] = {3 campos}",
     );
 
     writeFileSync(join(dir, "acta.json"), JSON.stringify(ACTA_FOR_KIT));

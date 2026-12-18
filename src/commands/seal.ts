@@ -1,18 +1,23 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { formatProblem, parseWith } from "../core/issues.js";
-import { type Seal, SealSchema, SnapshotTagSchema } from "../core/schemas.js";
+import { type Manifest, type Seal, SealSchema, SnapshotTagSchema } from "../core/schemas.js";
 import { describirDesvio, desvioDe, hayDesvio } from "../core/seal.js";
 import { UsageError, writeAtomic } from "../fsx.js";
 import { EXIT, type Io } from "../io.js";
 import { currentManifest, loadJson, loadRehearsal } from "../load.js";
+import { integrityNotices } from "./check.js";
 
 // paperfolk seal: fixes, before any customer opens a browser, what was sold
 // (fichas), what the rehearsal is (ensayo.yaml), what the owner bet
 // (apuestas.md) and what the code pass predicted (brazo-a.md). Re-sealing a
 // changed set needs --force and keeps the previous seal in `history`.
 
-export type SealArgs = { readonly dir: string; readonly force: boolean };
+export type SealArgs = {
+  readonly dir: string;
+  readonly force: boolean;
+  readonly dryRun: boolean;
+};
 
 async function previousSeal(dir: string, force: boolean, io: Io): Promise<Seal | null> {
   const raw = await loadJson(dir, "seal.json");
@@ -42,9 +47,31 @@ async function snapshotsTaken(dir: string): Promise<string[]> {
   }
 }
 
+// --dry-run: everything seal would refuse, refused now; nothing is written.
+async function dryRun(dir: string, files: Manifest, fichas: number, io: Io): Promise<number> {
+  const raw = await loadJson(dir, "seal.json");
+  io.out(`Válido · ${fichas} ficha(s) y ensayo.yaml sin errores. No se ha escrito seal.json.`);
+  io.out("Se sellarían:");
+  for (const name of Object.keys(files)) io.out(`  ${name}`);
+  const previous = raw === null ? null : SealSchema.safeParse(raw);
+  if (previous?.success === true && hayDesvio(desvioDe(previous.data.files, files))) {
+    io.out("Ya hay un sello distinto: volver a sellar exigirá --force y quedará en el historial.");
+    const taken = await snapshotsTaken(dir);
+    if (taken.length > 0) io.out(`Con ${taken.join(", ")} ya tomados: el acta lo mostrará.`);
+  } else if (previous?.success === true) {
+    io.out(`El sello del ${previous.data.sealed_at} sigue valiendo.`);
+  } else if (previous !== null) {
+    io.out("seal.json está dañado: el sello real exigirá --force.");
+  }
+  return EXIT.ok;
+}
+
 export async function sealCommand(args: SealArgs, io: Io): Promise<number> {
-  const { fichas } = await loadRehearsal(args.dir);
+  const rehearsal = await loadRehearsal(args.dir);
+  const { fichas } = rehearsal;
   const files = await currentManifest(args.dir);
+  for (const aviso of await integrityNotices(args.dir, rehearsal)) io.err(`aviso: ${aviso}`);
+  if (args.dryRun) return dryRun(args.dir, files, fichas.length, io);
   const previous = await previousSeal(args.dir, args.force, io);
   let history: Seal["history"] = [];
   if (previous !== null) {

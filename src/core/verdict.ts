@@ -12,6 +12,10 @@ export type VeredictoCalculado = {
   readonly veredicto: Veredicto;
   /** Why it is not a plain delivery: blocks first, then missing proof. */
   readonly motivos: ReadonlyArray<string>;
+  /** The reasons for «no_entregar», alone. */
+  readonly bloqueos: ReadonlyArray<string>;
+  /** The reasons for «sin_base_para_decidir», alone. */
+  readonly sinBase: ReadonlyArray<string>;
   /** What must be done at delivery for it to hold. */
   readonly condiciones: ReadonlyArray<string>;
 };
@@ -56,11 +60,12 @@ export function calcularVeredicto(
   const acc: Acumulado = { bloqueos: [], sinBase: [], condiciones: [] };
   for (const resultado of resultados) anotar(resultado, acc);
   const condiciones = [...acc.condiciones, ...condicionesEntrega];
-  const motivos = [...acc.bloqueos, ...acc.sinBase];
-  if (acc.bloqueos.length > 0) return { veredicto: "no_entregar", motivos, condiciones };
-  if (acc.sinBase.length > 0) return { veredicto: "sin_base_para_decidir", motivos, condiciones };
-  if (condiciones.length > 0) return { veredicto: "entregar_con_ayuda", motivos, condiciones };
-  return { veredicto: "entregar", motivos, condiciones };
+  const { bloqueos, sinBase } = acc;
+  const base = { motivos: [...bloqueos, ...sinBase], bloqueos, sinBase, condiciones };
+  if (bloqueos.length > 0) return { veredicto: "no_entregar", ...base };
+  if (sinBase.length > 0) return { veredicto: "sin_base_para_decidir", ...base };
+  if (condiciones.length > 0) return { veredicto: "entregar_con_ayuda", ...base };
+  return { veredicto: "entregar", ...base };
 }
 
 /** Exit code of `check` for an intact record: the worst verdict decides. */

@@ -136,7 +136,8 @@ async function readSnapshot(dir: string, tag: string): Promise<SnapshotFile | nu
 }
 
 async function writeDiff(dir: string, prev: SnapshotFile, next: SnapshotFile, ensayo: Ensayo) {
-  const cambios = diffSnapshots(prev.data, next.data, ensayo.snapshot.ignore_fields);
+  const { ignore_fields, label_field } = ensayo.snapshot;
+  const cambios = diffSnapshots(prev.data, next.data, ignore_fields, label_field);
   const base = join(dir, "snapshots", `diff-${prev.tag}-${next.tag}`);
   const resumen = resumenCambios(cambios);
   const diff = {

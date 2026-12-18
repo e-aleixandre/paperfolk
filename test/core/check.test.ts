@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkActa, hasField, parseCodeRef } from "../../src/core/check.js";
+import { checkActa, hasField, parseCodeRef, repoDe } from "../../src/core/check.js";
 import type { Ensayo, Ficha } from "../../src/core/schemas.js";
 import {
   acta,
@@ -8,6 +8,7 @@ import {
   ficha,
   input,
   manifest,
+  probe,
   problemsOf,
   seal,
   withEvidence,
@@ -200,10 +201,10 @@ describe("checkActa · evidence", () => {
       `${at}[4]: falta snapshots/S_9.json: ejecuta paperfolk snapshot S_9`,
       `${at}[5]: el snapshot S_1 no contiene «resumen.sillas»`,
       `${at}[6]: falta snapshots/S_3.json`,
-      `${at}[7]: el diff S_0 → S_1 no tiene ningún cambio en «cuentas[id=otra]»`,
+      `${at}[7]: el diff S_0 → S_1 no tiene ningún cambio en «cuentas[id=otra]»: cambia «cuentas[id=t].mesas[id=1]», «resumen.mesas»`,
       `${at}[8]: S_1 no es anterior a S_0: un diff va del snapshot previo al siguiente`,
       `${at}[9]: falta snapshots/S_8.json y snapshots/S_9.json`,
-      `${at}[10]: el diff S_0 → S_1 no tiene ningún cambio en «captured_at»`,
+      `${at}[10]: el diff S_0 → S_1 no tiene ningún cambio en «captured_at»: cambia «cuentas[id=t].mesas[id=1]», «resumen.mesas»`,
       `${at}[11]: falta snapshots/diff-S_1-S_2.txt: ejecuta paperfolk snapshot S_2 --diff S_1`,
     ]);
   });
@@ -212,8 +213,34 @@ describe("checkActa · evidence", () => {
     const sinRepo: Ensayo = { ...ensayo, producto: { nombre: "Comanda", revision: "main@1" } };
     const value = { ...withEvidence([{ tipo: "codigo", ref: "src/app.ts:1" }]), ensayo: sinRepo };
     expect(problemsOf(value)[0]).toContain(
-      "declara producto.repo en ensayo.yaml para comprobar src/app.ts:1",
+      "declara producto.repo (o producto.repos) en ensayo.yaml para comprobar src/app.ts",
     );
+  });
+
+  it("resolves a prefixed path against the matching repo of producto.repos", () => {
+    const producto = { nombre: "Winerim", revision: "main@1", repos: { backend: "../be" } };
+    const multi: Ensayo = { ...ensayo, producto };
+    const seen: string[] = [];
+    const codeLines = (repo: string, ruta: string) => {
+      seen.push(`${repo}|${ruta}`);
+      return ruta === "src/app.ts" ? 100 : null;
+    };
+    const value = {
+      ...withEvidence([
+        { tipo: "codigo", ref: "backend/src/app.ts:10" },
+        { tipo: "codigo", ref: "web/src/app.ts:1" },
+        { tipo: "codigo", ref: "README:1" },
+      ]),
+      ensayo: multi,
+      probe: { ...probe, codeLines },
+    };
+    const at = "acta.json → fichas[F1].promesas[F1.a].evidencias";
+    expect(problemsOf(value)).toEqual([
+      `${at}[1]: web/src/app.ts no empieza por un repositorio de producto.repos (backend/…)`,
+      `${at}[2]: README no empieza por un repositorio de producto.repos (backend/…)`,
+    ]);
+    expect(seen).toEqual(["../be|src/app.ts"]);
+    expect(repoDe(multi.producto, "backend/x/y.ts")).toEqual({ repo: "../be", ruta: "x/y.ts" });
   });
 
   it("rejects a promise outcome without evidence at validation time", () => {

@@ -109,12 +109,61 @@ describe("text output", () => {
     const cambios = diffJson({ a: 1, b: 2 }, { a: 3, c: 4 }, []);
     expect(resumenCambios(cambios)).toBe("1 altas · 1 bajas · 1 cambios");
     expect(diffAsText("S_0", "S_1", cambios)).toBe(
-      "Paperfolk · diff S_0 → S_1\n1 altas · 1 bajas · 1 cambios\n\n~ a: 1 → 3\n- b = 2\n+ c = 4\n",
+      "Paperfolk · diff S_0 → S_1\n1 altas · 1 bajas · 1 cambios\nDetalle completo: diff-S_0-S_1.json\n\n~ a: 1 → 3\n- b = 2\n+ c = 4\n",
     );
     expect(diffAsText("S_0", "S_1", [])).toContain("Sin cambios.");
     expect(diffAsText("S_0", "S_1", [{ tipo: "alta", ruta: "x", despues: undefined }])).toContain(
       "+ x = undefined",
     );
+  });
+});
+
+describe("label_field", () => {
+  const before = {
+    wines: [
+      { id: 324141, name: "Alcorta Crianza", soldout: false },
+      { id: 324143, name: "Viña Otano Joven", soldout: false },
+      { id: 9, name: "  ", soldout: false },
+    ],
+    meta: [{ id: 1, title: 7 }],
+  };
+  const after = {
+    wines: [
+      { id: 324141, name: "Alcorta Crianza", soldout: true },
+      { id: 9, name: "  ", soldout: true },
+      { id: 5, name: "x".repeat(80), tags: ["a"] },
+    ],
+    meta: [{ id: 1, title: 7, list: [1] }],
+    plain: [1, [2]],
+  };
+
+  it("keeps the exact path and adds a readable one for labelled items", () => {
+    const cambios = diffJson(before, after, [], "name");
+    expect(cambios.find((c) => c.ruta === "wines[id=324141].soldout")).toEqual({
+      tipo: "cambio",
+      ruta: "wines[id=324141].soldout",
+      legible: "wines[id=324141] (Alcorta Crianza).soldout",
+      antes: false,
+      despues: true,
+    });
+    const text = diffAsText("S_0", "S_1", cambios);
+    expect(text).toContain("- wines[id=324143] (Viña Otano Joven)\n");
+    expect(text).toContain(`+ wines[id=5] (${"x".repeat(59)}…)\n`);
+    // A blank label is no label; numbers are labels too.
+    expect(text).toContain("~ wines[id=9].soldout: false → true");
+    expect(diffAsText("a", "b", diffJson(before, after, [], "title"))).toContain(
+      "+ meta[id=1] (7).list = [1 elementos]",
+    );
+  });
+
+  it("summarises whole records and lists in one line without a label", () => {
+    const text = diffAsText("S_0", "S_1", diffJson(before, after, []));
+    expect(text).toContain("- wines[id=324143] = {3 campos}");
+    expect(text).toContain("+ plain = [2 elementos]");
+    expect(diffJson({ x: [1] }, { x: [1, { id: 2 }] }, [], "name")).toEqual([
+      { tipo: "alta", ruta: "x[1]", despues: { id: 2 } },
+    ]);
+    expect(diffSnapshots("a", "b", [], "name")).toHaveLength(2);
   });
 });
 

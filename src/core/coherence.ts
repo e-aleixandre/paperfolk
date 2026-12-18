@@ -1,6 +1,6 @@
 import type { FichaEvaluada, SnapshotInfo } from "./check.js";
 import type { Problem } from "./issues.js";
-import type { Acta, Bloqueo, PromesaActa, Seal } from "./schemas.js";
+import type { Acta, Bloqueo, Evidencia, PromesaActa, Seal } from "./schemas.js";
 
 // Rules that tie the parts of the record together: the timeline (seal
 // before any snapshot, interventions owned up to), and findings that must
@@ -38,8 +38,7 @@ function timeline(input: CoherenciaInput, out: Out): void {
       mensaje: `${rescued.join(", ")} se tomó TRAS_INTERVENCION, pero ninguna promesa ni hallazgo está marcado tras_intervencion`,
     });
   }
-  const readers = new Set(input.snapshots.map((s) => JSON.stringify(s.reader_sha256)));
-  if (readers.size > 1) out.avisos.push("el lector de estado cambió entre snapshots");
+  readers(input, out);
   for (const entry of input.seal.history) {
     const when =
       entry.snapshots_previos.length > 0
@@ -47,6 +46,65 @@ function timeline(input: CoherenciaInput, out: Out): void {
         : "antes del primer snapshot";
     const what = entry.cambios.length > 0 ? `: ${entry.cambios.join("; ")}` : "";
     out.avisos.push(`se volvió a sellar ${when}${what}`);
+  }
+}
+
+function evidenciasDe(input: CoherenciaInput): Evidencia[] {
+  return [
+    ...input.fichas.flatMap((f) =>
+      f.resultados.flatMap((r) => (r.acta.estado === "no_ensayada" ? [] : r.acta.evidencias)),
+    ),
+    ...input.acta.hallazgos.flatMap((h) => h.evidencias),
+  ];
+}
+
+// Two snapshots read by different readers are not comparable: a changed
+// query can add or hide rows on its own. Only the snapshots the record cites
+// must agree; a change elsewhere is still shown.
+function readers(input: CoherenciaInput, out: Out): void {
+  const cited = new Set(
+    evidenciasDe(input).flatMap((e) =>
+      e.tipo === "snapshot" ? [e.tag] : e.tipo === "diff" ? [e.de, e.a] : [],
+    ),
+  );
+  const byReader = new Map<string, string[]>();
+  for (const snap of input.snapshots.filter((s) => cited.has(s.tag))) {
+    const key = JSON.stringify(snap.reader_sha256);
+    byReader.set(key, [...(byReader.get(key) ?? []), snap.tag]);
+  }
+  if (byReader.size > 1) {
+    const groups = [...byReader.values()].map((tags) => tags.join(", "));
+    out.problemas.push({
+      donde: "snapshots/",
+      mensaje: `el lector de estado cambió entre snapshots citados (${groups.join(" | ")}): los diffs entre lectores distintos no prueban nada; repite las lecturas con el mismo lector`,
+    });
+    return;
+  }
+  const all = new Set(input.snapshots.map((s) => JSON.stringify(s.reader_sha256)));
+  if (all.size > 1) out.avisos.push("el lector de estado cambió entre snapshots no citados");
+}
+
+/** The ficha whose unrehearsed promise an entry of no_ensayado repeats word for word. */
+export function gemelaNoEnsayada(
+  n: Acta["no_ensayado"][number],
+  fichas: ReadonlyArray<FichaEvaluada>,
+): FichaEvaluada | undefined {
+  return fichas.find(
+    (f) =>
+      (n.ficha === undefined || n.ficha === f.ficha.id) &&
+      f.resultados.some((r) => r.acta.estado === "no_ensayada" && r.promesa.texto === n.texto),
+  );
+}
+
+// A promise left unrehearsed is already listed under «No ensayado».
+function duplicados(input: CoherenciaInput, out: Out): void {
+  for (const n of input.acta.no_ensayado) {
+    const twin = gemelaNoEnsayada(n, input.fichas);
+    if (twin !== undefined) {
+      out.avisos.push(
+        `«${n.texto}» está en no_ensayado y ya es una promesa no_ensayada de ${twin.ficha.id}: el acta la muestra una vez`,
+      );
+    }
   }
 }
 
@@ -113,5 +171,6 @@ export function coherencia(input: CoherenciaInput): Out {
   timeline(input, out);
   findings(input, out);
   rescuedEvidence(input, out);
+  duplicados(input, out);
   return out;
 }

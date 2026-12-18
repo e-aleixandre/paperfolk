@@ -46,7 +46,13 @@ const rescatada = (id: string, critica = true): Resultado => ({
 describe("calcularVeredicto", () => {
   it("delivers only when every critical promise is verified with no condition", () => {
     const result = calcularVeredicto([verificada("a"), verificada("b")], []);
-    expect(result).toEqual({ veredicto: "entregar", motivos: [], condiciones: [] });
+    expect(result).toEqual({
+      veredicto: "entregar",
+      motivos: [],
+      bloqueos: [],
+      sinBase: [],
+      condiciones: [],
+    });
   });
 
   it("does not deliver when a critical promise failed on product or offer", () => {
@@ -77,6 +83,8 @@ describe("calcularVeredicto", () => {
     expect(result).toEqual({
       veredicto: "entregar_con_ayuda",
       motivos: [],
+      bloqueos: [],
+      sinBase: [],
       condiciones: ["Rellenar el teléfono"],
     });
   });
@@ -98,6 +106,8 @@ describe("calcularVeredicto", () => {
     expect(result.veredicto).toBe("no_entregar");
     expect(result.motivos).toHaveLength(2);
     expect(result.motivos[0]).toContain("(b)");
+    expect(result.bloqueos).toEqual([result.motivos[0]]);
+    expect(result.sinBase).toEqual([result.motivos[1]]);
   });
 
   it("ignores non-critical failures, rescues and gaps, but keeps their delivery setups", () => {
@@ -115,6 +125,8 @@ describe("calcularVeredicto", () => {
     expect(result).toEqual({
       veredicto: "entregar_con_ayuda",
       motivos: [],
+      bloqueos: [],
+      sinBase: [],
       condiciones: ["Rellenar el teléfono"],
     });
   });

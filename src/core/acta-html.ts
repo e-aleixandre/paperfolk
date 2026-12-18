@@ -1,6 +1,8 @@
 import { ACTA_CSS } from "./acta-css.js";
 import type { FichaEvaluada } from "./check.js";
+import { gemelaNoEnsayada } from "./coherence.js";
 import { EMPTY, type Html, hrefTo, html, trusted } from "./html.js";
+import { type Prioridad, prioridades } from "./prioridades.js";
 import type { Acta, Area, Ensayo, Evidencia, PromesaActa, Seal, Veredicto } from "./schemas.js";
 import { VEREDICTOS } from "./schemas.js";
 
@@ -108,14 +110,19 @@ function evidencia(e: Evidencia, base: string, short = false): Html {
 
 const items = (list: ReadonlyArray<string>): Html[] => list.map((text) => html`<li>${text}</li>`);
 
+// The reasons, worst level first: the first group is the one that decides.
 function celdaVeredicto(f: FichaEvaluada): Html {
-  const { veredicto, motivos, condiciones } = f.calculo;
+  const { veredicto, bloqueos, sinBase, condiciones } = f.calculo;
+  const grupo = (list: ReadonlyArray<string>, label: string): Html =>
+    list.length === 0
+      ? EMPTY
+      : html`<p class="nivel">${label}</p><ul class="motivos">${items(list)}</ul>`;
   const cond =
     condiciones.length === 0
       ? EMPTY
       : html`<div class="cond"><strong>Condición de entrega</strong><ul>${items(condiciones)}</ul></div>`;
-  const why = motivos.length === 0 ? EMPTY : html`<ul class="motivos">${items(motivos)}</ul>`;
-  return html`<td data-l="Veredicto"><span class="sello ${veredicto}">${VEREDICTO_LABEL[veredicto]}</span>${why}${cond}</td>`;
+  const sinBaseLabel = bloqueos.length === 0 ? "Decide" : "Además, sin base para decidir";
+  return html`<td data-l="Veredicto"><span class="sello ${veredicto}">${VEREDICTO_LABEL[veredicto]}</span>${grupo(bloqueos, "Decide")}${grupo(sinBase, sinBaseLabel)}${cond}</td>`;
 }
 
 function celdaPromesas(f: FichaEvaluada, base: string): Html {
@@ -159,28 +166,41 @@ function tablaFichas(model: ActaModel): Html {
 <tbody>${model.fichas.map((f) => filaFicha(f, model.base))}</tbody></table></div>`;
 }
 
+function hallazgo(h: Acta["hallazgos"][number], n: number, base: string): Html {
+  const marca = h.tras_intervencion ? html`<span class="marca">TRAS INTERVENCIÓN</span>` : EMPTY;
+  const ev = h.evidencias.map((e) => evidencia(e, base));
+  return html`<li><span class="num">${n}</span><div><strong>${h.titulo}</strong><span class="sub">${h.ficha} · ${AREA_LABEL[h.area]}${h.promesa === undefined ? "" : ` · ${h.promesa}`}</span>${marca}<div class="ev">${ev}</div></div></li>`;
+}
+
+// Blocking findings stay in view; frictions fold away under a native
+// <details>, so the page stays short without any script.
 function hallazgos(model: ActaModel): Html {
   const list = model.acta.hallazgos;
-  const body =
-    list.length === 0
-      ? html`<p class="vacio">El ensayo no confirmó ningún hallazgo.</p>`
-      : html`<ol class="hallazgos">${list.map((h, index) => {
-          const marca = h.tras_intervencion
-            ? html`<span class="marca">TRAS INTERVENCIÓN</span>`
-            : EMPTY;
-          const ev = h.evidencias.map((e) => evidencia(e, model.base));
-          return html`<li><span class="num">${index + 1}</span><div><strong>${h.titulo}</strong><span class="sub">${h.ficha} · ${AREA_LABEL[h.area]}${h.promesa === undefined ? "" : ` · ${h.promesa}`}</span>${marca}<div class="ev">${ev}</div></div></li>`;
-        })}</ol>`;
-  return html`<h2 class="sec" id="hallazgos">Hallazgos confirmados</h2>${body}`;
+  if (list.length === 0) {
+    return html`<h2 class="sec" id="hallazgos">Hallazgos confirmados</h2><p class="vacio">El ensayo no confirmó ningún hallazgo.</p>`;
+  }
+  const bloqueantes = list.filter((h) => h.gravedad === "bloqueante");
+  const fricciones = list.filter((h) => h.gravedad === "friccion");
+  const shown = bloqueantes.map((h, i) => hallazgo(h, i + 1, model.base));
+  const folded = fricciones.map((h, i) => hallazgo(h, bloqueantes.length + i + 1, model.base));
+  const top =
+    bloqueantes.length === 0
+      ? html`<p class="vacio">Ningún hallazgo bloquea una promesa.</p>`
+      : html`<ol class="hallazgos">${shown}</ol>`;
+  const rest =
+    fricciones.length === 0
+      ? EMPTY
+      : html`<details class="plegado"><summary>${fricciones.length} ${plural(fricciones.length, "fricción", "fricciones")} (cuestan, pero la promesa se cumple)</summary><ol class="hallazgos">${folded}</ol></details>`;
+  return html`<h2 class="sec" id="hallazgos">Hallazgos confirmados · ${bloqueantes.length} ${plural(bloqueantes.length, "bloqueante", "bloqueantes")}</h2>${top}${rest}`;
 }
 
 function descartados(model: ActaModel): Html {
   const list = model.acta.descartados;
-  const body =
-    list.length === 0
-      ? html`<p class="vacio">No se descartó nada.</p>`
-      : html`<ul class="lista">${list.map((d) => html`<li><strong>${d.titulo}</strong><small>${DESCARTE_LABEL[d.tipo]}${d.ficha === undefined ? "" : ` · ${d.ficha}`} — ${d.motivo}</small></li>`)}</ul>`;
-  return html`<section><h2 class="sec" id="descartados">Descartado (no sube el veredicto)</h2>${body}</section>`;
+  if (list.length === 0) {
+    return html`<section><h2 class="sec" id="descartados">Descartado</h2><p class="vacio">No se descartó nada.</p></section>`;
+  }
+  const body = html`<ul class="lista">${list.map((d) => html`<li><strong>${d.titulo}</strong><small>${DESCARTE_LABEL[d.tipo]}${d.ficha === undefined ? "" : ` · ${d.ficha}`} — ${d.motivo}</small></li>`)}</ul>`;
+  return html`<section><h2 class="sec" id="descartados">Descartado</h2><details class="plegado"><summary>${list.length} ${plural(list.length, "candidato descartado", "candidatos descartados")} (no suben el veredicto)</summary>${body}</details></section>`;
 }
 
 function noEnsayado(model: ActaModel): Html {
@@ -191,7 +211,10 @@ function noEnsayado(model: ActaModel): Html {
         : [],
     ),
   );
-  const list = [...fromPromesas, ...model.acta.no_ensayado];
+  const extra = model.acta.no_ensayado.filter(
+    (n) => gemelaNoEnsayada(n, model.fichas) === undefined,
+  );
+  const list = [...fromPromesas, ...extra];
   const body =
     list.length === 0
       ? html`<p class="vacio">El Regidor no declaró nada sin ensayar. Un ensayo nunca lo cubre todo: lo que no esté en las fichas no se ha probado.</p>`
@@ -206,6 +229,33 @@ function cabecera(model: ActaModel): Html {
 <dl><div><dt>Producto</dt><dd>${producto.nombre}</dd></div><div><dt>Revisión</dt><dd>${producto.revision}</dd></div><div><dt>Sellado</dt><dd>${sellado}</dd></div><div><dt>Clientes</dt><dd>${model.fichas.length}</dd></div></dl></header>`;
 }
 
+const NIVEL_LABEL: Readonly<Record<Prioridad["nivel"], string>> = {
+  no_entregar: "Bloquea",
+  sin_base_para_decidir: "Sin base",
+  entregar_con_ayuda: "Al entregar",
+};
+
+const MAX_PRIORIDADES = 5;
+
+function primero(model: ActaModel): Html {
+  const all = prioridades(model.fichas, model.acta.hallazgos);
+  if (all.length === 0) {
+    return html`<section class="primero" aria-labelledby="primero"><h2 id="primero">Qué arreglar primero</h2><p class="nada">Nada bloquea la entrega en lo ensayado.</p></section>`;
+  }
+  const rows = all.slice(0, MAX_PRIORIDADES).map((p) => {
+    const where = [p.fichas.join(", "), p.area === null ? "" : AREA_LABEL[p.area], p.promesa ?? ""]
+      .filter((part) => part !== "")
+      .join(" · ");
+    return html`<li><span class="niv ${p.nivel}">${NIVEL_LABEL[p.nivel]}</span><span><strong>${p.titulo}</strong><small>${where}</small></span></li>`;
+  });
+  const more = all.length - MAX_PRIORIDADES;
+  const tail =
+    more > 0
+      ? html`<p class="mas">Y ${more} más en <a href="#clientes">la tabla por cliente</a>.</p>`
+      : EMPTY;
+  return html`<section class="primero" aria-labelledby="primero"><h2 id="primero">Qué arreglar primero</h2><ol>${rows}</ol>${tail}</section>`;
+}
+
 function resumen(model: ActaModel): Html {
   const veredictos = model.fichas.map((f) => f.calculo.veredicto);
   const worst = peor(veredictos);
@@ -215,8 +265,8 @@ function resumen(model: ActaModel): Html {
   );
   return html`<section class="veredicto"><p class="etq"><span class="sello grande ${worst}">${VEREDICTO_LABEL[worst]}</span><span>Ensayo general · veredicto calculado, no redactado</span></p>
 <h1>${titular(veredictos)}</h1>
-<p class="lead">¿Qué pasa si mañana entregas a estos clientes? Cada veredicto sale de las promesas vendidas y de su evidencia, con las reglas de <code>paperfolk check</code>. Lo que no se ensayó no cuenta como bueno: está abajo, en «No ensayado».</p>
-<dl class="cifras">${cifras}</dl>${avisos(model)}</section>`;
+<p class="lead">Cada veredicto sale de las promesas vendidas y de su evidencia, con las reglas de <code>paperfolk check</code>. Lo no ensayado no cuenta como bueno.</p>
+<dl class="cifras">${cifras}</dl>${primero(model)}${avisos(model)}</section>`;
 }
 
 function avisos(model: ActaModel): Html {

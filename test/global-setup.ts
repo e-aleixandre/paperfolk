@@ -13,5 +13,6 @@ export default function setup(): void {
     cwd: root,
     stdio: "inherit",
   });
+  execFileSync(process.execPath, [join(root, "scripts", "stamp-build.mjs")], { cwd: root });
   chmodSync(join(root, "dist", "cli.js"), 0o755);
 }

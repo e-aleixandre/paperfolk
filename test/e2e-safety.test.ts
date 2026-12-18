@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { cleanTemp, fixture, paperfolk, tempDir } from "./helpers.js";
+import { cleanTemp, fixture, paperfolk, ROOT, tempDir } from "./helpers.js";
 
 afterAll(cleanTemp);
 
@@ -20,7 +20,11 @@ describe("CLI contract", () => {
   it("prints usage and rejects unknown commands, options and arguments with exit 2", () => {
     const cwd = tempDir();
     expect(paperfolk(cwd, "--help")).toMatchObject({ code: 0 });
-    expect(paperfolk(cwd, "--version").stdout.trim()).toMatch(/^2\./);
+    const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
+    expect(paperfolk(cwd, "--version").stdout.trim()).toMatch(
+      new RegExp(`^${version.replaceAll(".", "\\.")} \\([0-9a-f]{7,}`),
+    );
+    expect(paperfolk(cwd, "-v").stdout).toBe(paperfolk(cwd, "--version").stdout);
     expect(paperfolk(cwd).code).toBe(2);
     expect(paperfolk(cwd, "run").stderr).toContain("comando desconocido: run");
     expect(paperfolk(cwd, "check", "--nope").code).toBe(2);
@@ -176,7 +180,7 @@ describe("evidence the judge does not take on trust", () => {
     writeFileSync(path, original.replace("repo: ../biterim-repo", "repo: ."));
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "check").stderr).toContain(
-      "producto.repo: no puede ser la carpeta del ensayo",
+      "producto.repo (.): no puede ser la carpeta del ensayo",
     );
     const json = paperfolk(dir, "check", "--json");
     expect(json.code).toBe(2);

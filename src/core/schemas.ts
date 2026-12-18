@@ -31,15 +31,34 @@ export const CODE_REF = new RegExp(
 );
 const CodeRefSchema = z.string().regex(CODE_REF, "usa «ruta/al/archivo.ts:línea» o «…:inicio-fin»");
 
+// Name of a repository in producto.repos: the first segment of a code path.
+const REPO_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
+
 export const EnsayoSchema = z.strictObject({
   version: z.literal(1),
-  producto: z.strictObject({
-    nombre: Text,
-    revision: Text,
-    url: Text.optional(),
-    // Local checkout of the product, so code evidence can be checked.
-    repo: Text.optional(),
-  }),
+  producto: z
+    .strictObject({
+      nombre: Text,
+      revision: Text,
+      url: Text.optional(),
+      // Local checkout of the product, so code evidence can be checked.
+      repo: Text.optional(),
+      // Several checkouts (backend, web…): «backend/src/x.ts:12» resolves
+      // against repos.backend.
+      repos: z.record(z.string(), Text).optional(),
+    })
+    .refine((p) => Object.keys(p.repos ?? {}).every((name) => REPO_NAME.test(name)), {
+      message: "cada nombre de producto.repos es un solo segmento, sin «/» ni espacios",
+      path: ["repos"],
+    })
+    .refine((p) => p.repo === undefined || p.repos === undefined, {
+      message: "usa producto.repo o producto.repos, no los dos",
+      path: ["repos"],
+    })
+    .refine((p) => p.repos === undefined || Object.keys(p.repos).length > 0, {
+      message: "producto.repos necesita al menos un repositorio",
+      path: ["repos"],
+    }),
   zona_horaria: Text,
   responsable: Text.optional(),
   snapshot: z.strictObject({
@@ -52,6 +71,8 @@ export const EnsayoSchema = z.strictObject({
     ),
     read_only_how: z.string().trim().min(10, "explica cómo se garantiza el solo lectura"),
     ignore_fields: z.array(Text).default(["captured_at"]),
+    // Field shown next to an id in diffs: wines[id=7] (Alcorta Crianza).
+    label_field: Text.optional(),
   }),
   desmontaje: z.array(Text).default([]),
 });
@@ -62,6 +83,10 @@ const PromesaFichaSchema = z.strictObject({
   texto: Text,
   critica: z.boolean(),
   depende_de: Text.optional(),
+  // The promise writes business state: screenshots alone cannot verify it.
+  muta_estado: z.boolean().optional(),
+  // Entry of mapa.yaml this promise covers.
+  capacidad: IdSchema.optional(),
 });
 export type PromesaFicha = z.infer<typeof PromesaFichaSchema>;
 
@@ -132,6 +157,8 @@ const PromesaActaSchema = z.discriminatedUnion("estado", [
     id: IdSchema,
     estado: z.literal("verificada"),
     evidencias: Evidencias,
+    // Why a state-changing promise has no snapshot or diff behind it.
+    sin_lector: Text.optional(),
     nota: Text.optional(),
   }),
   z.strictObject({
@@ -155,6 +182,7 @@ const PromesaActaSchema = z.discriminatedUnion("estado", [
       }),
     ]),
     evidencias: Evidencias,
+    sin_lector: Text.optional(),
     nota: Text.optional(),
   }),
   z.strictObject({ id: IdSchema, estado: z.literal("no_ensayada"), motivo: Text }),
@@ -265,3 +293,48 @@ export const SnapshotFileSchema = z.strictObject({
   data: z.unknown(),
 });
 export type SnapshotFile = z.infer<typeof SnapshotFileSchema>;
+
+// mapa.yaml: the product's capabilities, so several rehearsals can say how
+// much of the product they covered and how much of it held.
+export const MapaSchema = z
+  .strictObject({
+    version: z.literal(1),
+    producto: Text,
+    revision: Text.optional(),
+    capacidades: z
+      .array(
+        z
+          .strictObject({
+            id: IdSchema,
+            dominio: Text,
+            titulo: Text,
+            critica: z.boolean(),
+            ensayable: z.boolean(),
+            motivo_no_ensayable: Text.optional(),
+          })
+          .refine((c) => c.ensayable || c.motivo_no_ensayable !== undefined, {
+            message: "una capacidad no ensayable tiene que decir por qué (motivo_no_ensayable)",
+            path: ["motivo_no_ensayable"],
+          })
+          .refine((c) => !c.ensayable || c.motivo_no_ensayable === undefined, {
+            message: "motivo_no_ensayable solo vale con ensayable: false",
+            path: ["motivo_no_ensayable"],
+          }),
+      )
+      .min(1, "declara al menos una capacidad"),
+  })
+  .superRefine((mapa, ctx) => {
+    const seen = new Set<string>();
+    mapa.capacidades.forEach((c, index) => {
+      if (seen.has(c.id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["capacidades", index, "id"],
+          message: `capacidad repetida: ${c.id}`,
+        });
+      }
+      seen.add(c.id);
+    });
+  });
+export type Mapa = z.infer<typeof MapaSchema>;
+export type Capacidad = Mapa["capacidades"][number];

@@ -3,17 +3,20 @@
 // in sorted order, and arrays whose items all carry a unique scalar `id` are
 // matched by that id instead of by position, so reordering a collection is
 // not a change. Volatile fields (captured_at, updated_at…) are ignored at
-// any depth.
+// any depth. With a label field, each id-matched item also gets a readable
+// path (wines[id=7] (Alcorta Crianza).soldout); `ruta` stays the exact one
+// that evidence cites.
 
+type Base = {
+  readonly ruta: string;
+  readonly legible?: string;
+  /** The added or removed item carries its own label, so its line needs nothing else. */
+  readonly etiquetado?: true;
+};
 export type Cambio =
-  | { readonly tipo: "alta"; readonly ruta: string; readonly despues: unknown }
-  | { readonly tipo: "baja"; readonly ruta: string; readonly antes: unknown }
-  | {
-      readonly tipo: "cambio";
-      readonly ruta: string;
-      readonly antes: unknown;
-      readonly despues: unknown;
-    };
+  | (Base & { readonly tipo: "alta"; readonly despues: unknown })
+  | (Base & { readonly tipo: "baja"; readonly antes: unknown })
+  | (Base & { readonly tipo: "cambio"; readonly antes: unknown; readonly despues: unknown });
 
 type Registro = Readonly<Record<string, unknown>>;
 
@@ -62,21 +65,45 @@ function sortIds(ids: Iterable<string>): string[] {
   });
 }
 
-type Walk = { readonly ignore: ReadonlySet<string>; readonly out: Cambio[] };
+type Walk = {
+  readonly ignore: ReadonlySet<string>;
+  readonly label: string | undefined;
+  readonly out: Cambio[];
+};
+
+// Where a value sits: the exact path, the readable one and whether the item
+// at that path is itself labelled.
+type At = { readonly ruta: string; readonly legible: string; readonly etiquetado?: true };
+
+function located(at: At): Base {
+  const base = at.legible === at.ruta ? { ruta: at.ruta } : { ruta: at.ruta, legible: at.legible };
+  return at.etiquetado === true ? { ...base, etiquetado: true } : base;
+}
+
+function labelOf(item: unknown, field: string | undefined): string | null {
+  if (field === undefined || !isRecord(item)) return null;
+  const value = item[field];
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const text = String(value).replace(/\s+/g, " ").trim();
+  if (text === "") return null;
+  return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+}
 
 function diffEntries(
-  ruta: (key: string) => string,
+  at: (key: string) => At,
   keys: ReadonlyArray<string>,
   before: ReadonlyMap<string, unknown>,
   after: ReadonlyMap<string, unknown>,
   walk: Walk,
 ): void {
   for (const key of keys) {
-    const path = ruta(key);
+    const path = at(key);
     if (!before.has(key)) {
-      walk.out.push({ tipo: "alta", ruta: path, despues: canonical(after.get(key), walk.ignore) });
+      const despues = canonical(after.get(key), walk.ignore);
+      walk.out.push({ tipo: "alta", ...located(path), despues });
     } else if (!after.has(key)) {
-      walk.out.push({ tipo: "baja", ruta: path, antes: canonical(before.get(key), walk.ignore) });
+      const antes = canonical(before.get(key), walk.ignore);
+      walk.out.push({ tipo: "baja", ...located(path), antes });
     } else {
       visit(path, before.get(key), after.get(key), walk);
     }
@@ -84,7 +111,7 @@ function diffEntries(
 }
 
 function visitArrays(
-  path: string,
+  path: At,
   before: ReadonlyArray<unknown>,
   after: ReadonlyArray<unknown>,
   walk: Walk,
@@ -93,23 +120,38 @@ function visitArrays(
   const ib = byId(after);
   if (ia !== null && ib !== null) {
     const ids = sortIds([...ia.keys(), ...ib.keys()]);
-    diffEntries((id) => `${path}[id=${id}]`, ids, ia, ib, walk);
+    const at = (id: string): At => {
+      const label = labelOf(ib.get(id) ?? ia.get(id), walk.label);
+      const ruta = `${path.ruta}[id=${id}]`;
+      const legible = `${path.legible}[id=${id}]`;
+      if (label === null) return { ruta, legible };
+      return { ruta, legible: `${legible} (${label})`, etiquetado: true };
+    };
+    diffEntries(at, ids, ia, ib, walk);
     return;
   }
   const length = Math.max(before.length, after.length);
   const indexes = Array.from({ length }, (_, index) => String(index));
   const asMap = (items: ReadonlyArray<unknown>) =>
     new Map(items.map((item, index) => [String(index), item]));
-  diffEntries((index) => `${path}[${index}]`, indexes, asMap(before), asMap(after), walk);
+  const at = (index: string): At => ({
+    ruta: `${path.ruta}[${index}]`,
+    legible: `${path.legible}[${index}]`,
+  });
+  diffEntries(at, indexes, asMap(before), asMap(after), walk);
 }
 
-function visit(path: string, before: unknown, after: unknown, walk: Walk): void {
+function visit(path: At, before: unknown, after: unknown, walk: Walk): void {
   if (isRecord(before) && isRecord(after)) {
     const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
       .filter((key) => !walk.ignore.has(key))
       .sort(compareText);
     const toMap = (record: Registro) => new Map(Object.entries(record));
-    diffEntries((key) => join(path, key), keys, toMap(before), toMap(after), walk);
+    const at = (key: string): At => ({
+      ruta: join(path.ruta, key),
+      legible: join(path.legible, key),
+    });
+    diffEntries(at, keys, toMap(before), toMap(after), walk);
     return;
   }
   if (Array.isArray(before) && Array.isArray(after)) {
@@ -119,13 +161,19 @@ function visit(path: string, before: unknown, after: unknown, walk: Walk): void 
   const a = canonical(before, walk.ignore);
   const b = canonical(after, walk.ignore);
   if (JSON.stringify(a) !== JSON.stringify(b)) {
-    walk.out.push({ tipo: "cambio", ruta: path === "" ? "(raíz)" : path, antes: a, despues: b });
+    const root = path.ruta === "" ? { ruta: "(raíz)", legible: "(raíz)" } : path;
+    walk.out.push({ tipo: "cambio", ...located(root), antes: a, despues: b });
   }
 }
 
-export function diffJson(before: unknown, after: unknown, ignore: ReadonlyArray<string>): Cambio[] {
-  const walk: Walk = { ignore: new Set(ignore), out: [] };
-  visit("", before, after, walk);
+export function diffJson(
+  before: unknown,
+  after: unknown,
+  ignore: ReadonlyArray<string>,
+  label?: string,
+): Cambio[] {
+  const walk: Walk = { ignore: new Set(ignore), label, out: [] };
+  visit({ ruta: "", legible: "" }, before, after, walk);
   return walk.out;
 }
 
@@ -159,9 +207,10 @@ export function diffSnapshots(
   before: unknown,
   after: unknown,
   ignore: ReadonlyArray<string>,
+  label?: string,
 ): Cambio[] {
   if (typeof before === "string" && typeof after === "string") return diffLines(before, after);
-  return diffJson(before, after, ignore);
+  return diffJson(before, after, ignore, label);
 }
 
 const show = (value: unknown): string => JSON.stringify(value) ?? "undefined";
@@ -171,12 +220,27 @@ export function resumenCambios(cambios: ReadonlyArray<Cambio>): string {
   return `${n("alta")} altas · ${n("baja")} bajas · ${n("cambio")} cambios`;
 }
 
+// A whole record or list added or removed is one short line; its content is
+// in the .json diff next to the .txt.
+function shown(value: unknown, readable: boolean): string {
+  if (Array.isArray(value)) return ` = [${value.length} elementos]`;
+  if (isRecord(value)) return readable ? "" : ` = {${Object.keys(value).length} campos}`;
+  return ` = ${show(value)}`;
+}
+
 export function diffAsText(de: string, a: string, cambios: ReadonlyArray<Cambio>): string {
-  const lines = [`Paperfolk · diff ${de} → ${a}`, resumenCambios(cambios), ""];
+  const lines = [
+    `Paperfolk · diff ${de} → ${a}`,
+    resumenCambios(cambios),
+    `Detalle completo: diff-${de}-${a}.json`,
+    "",
+  ];
   for (const cambio of cambios) {
-    if (cambio.tipo === "alta") lines.push(`+ ${cambio.ruta} = ${show(cambio.despues)}`);
-    else if (cambio.tipo === "baja") lines.push(`- ${cambio.ruta} = ${show(cambio.antes)}`);
-    else lines.push(`~ ${cambio.ruta}: ${show(cambio.antes)} → ${show(cambio.despues)}`);
+    const ruta = cambio.legible ?? cambio.ruta;
+    const readable = cambio.etiquetado === true;
+    if (cambio.tipo === "alta") lines.push(`+ ${ruta}${shown(cambio.despues, readable)}`);
+    else if (cambio.tipo === "baja") lines.push(`- ${ruta}${shown(cambio.antes, readable)}`);
+    else lines.push(`~ ${ruta}: ${show(cambio.antes)} → ${show(cambio.despues)}`);
   }
   if (cambios.length === 0) lines.push("Sin cambios.");
   return `${lines.join("\n")}\n`;

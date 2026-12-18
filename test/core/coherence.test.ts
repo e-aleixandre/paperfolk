@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkActa } from "../../src/core/check.js";
+import { checkActa, type FichaEvaluada } from "../../src/core/check.js";
+import { gemelaNoEnsayada } from "../../src/core/coherence.js";
 import {
   acta,
   captura,
+  ficha,
   input,
   manifest,
   probe,
@@ -171,10 +173,71 @@ describe("checkActa · timeline of the rehearsal", () => {
       input({ seal: { ...seal, history }, probe: { ...probe, snapshots: readers } }),
     );
     expect(result.ok && result.avisos).toEqual([
-      "el lector de estado cambió entre snapshots",
+      "el lector de estado cambió entre snapshots no citados",
       "se volvió a sellar con S_0, S_1 ya tomados: fichas/f1.yaml cambió después de sellar",
       "se volvió a sellar antes del primer snapshot",
     ]);
+  });
+});
+
+describe("checkActa · comparable readers and single listings", () => {
+  it("refuses a record that cites snapshots read by different readers", () => {
+    const other = { reader_sha256: { "snapshot.sh": "a".repeat(64) } };
+    const snapshots = [
+      snap("S_0", { n: 1 }, other),
+      snap("S_1", { n: 2 }, { taken_at: "2026-12-18T08:20:00.000Z" }),
+      snap("S_2", { n: 3 }, { taken_at: "2026-12-18T08:30:00.000Z" }),
+    ];
+    const hallazgos = [
+      {
+        id: "H1",
+        titulo: "x",
+        ficha: "F1",
+        area: "producto",
+        gravedad: "friccion",
+        evidencias: [{ tipo: "snapshot", tag: "S_2" }],
+      },
+    ];
+    const value = input({
+      acta: acta(
+        { hallazgos },
+        {
+          promesas: [
+            {
+              id: "F1.a",
+              estado: "verificada",
+              evidencias: [{ tipo: "diff", de: "S_0", a: "S_1" }],
+            },
+            { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+          ],
+        },
+      ),
+      probe: { ...probe, snapshots, diffFile: () => true },
+    });
+    expect(problemsOf(value)).toEqual([
+      "snapshots/: el lector de estado cambió entre snapshots citados (S_0 | S_1, S_2): los diffs entre lectores distintos no prueban nada; repite las lecturas con el mismo lector",
+    ]);
+  });
+
+  it("warns when no_ensayado repeats an unrehearsed promise word for word", () => {
+    const value = input({
+      acta: acta({
+        no_ensayado: [
+          { texto: "Avisos", motivo: "sin canal" },
+          { texto: "Avisos", motivo: "sin canal", ficha: "F1" },
+          { texto: "Reserva un grupo", motivo: "x", ficha: "F1" },
+        ],
+      }),
+    });
+    const result = checkActa(value);
+    const aviso =
+      "«Avisos» está en no_ensayado y ya es una promesa no_ensayada de F1: el acta la muestra una vez";
+    expect(result.ok ? result.avisos : result.problemas).toEqual([aviso, aviso]);
+    if (!result.ok) return;
+    const other = { ...result.fichas[0], ficha: { ...ficha, id: "F2" } } as FichaEvaluada;
+    expect(gemelaNoEnsayada({ texto: "Avisos", motivo: "x", ficha: "F1" }, [other])).toBe(
+      undefined,
+    );
   });
 });
 
