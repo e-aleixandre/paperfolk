@@ -197,7 +197,7 @@ describe("renderCoverage", () => {
   const page = renderCoverage({ coverage: result, version: "2.0.0" });
 
   it("is self-contained, escaped and states both numbers", () => {
-    expect(page).not.toMatch(/<script|https?:\/\/|<link|@import/);
+    expect(page).not.toMatch(/<script|https?:\/\/|<link|@import|url\(/);
     expect(page).toContain("Menu &lt;b&gt;");
     expect(page).toContain("85 % of the product covered; 28 % verified");
     expect(page).toContain("6 of 7 testable capabilities attempted · 1 failed (14 %)");

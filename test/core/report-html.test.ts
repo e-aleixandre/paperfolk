@@ -167,7 +167,7 @@ describe("renderReport", () => {
 
   it("is self-contained: strict CSP, no script, no remote resource", () => {
     expect(page).toContain('content="default-src &#39;none&#39;; img-src &#39;self&#39;');
-    expect(page).not.toMatch(/<script|https?:\/\/|<link|@import/);
+    expect(page).not.toMatch(/<script|https?:\/\/|<link|@import|url\(/);
   });
 
   it("links evidence relative to the report and labels interventions", () => {
