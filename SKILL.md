@@ -24,7 +24,7 @@ products.
    test. Forbidden: "try reloading halfway through", "check whether button X…", screen
    names, routes, selectors or the bug you suspect.
 3. **Official channels only.** Accounts and starting data are created through the product's
-   own UI or official API. **No business `INSERT`s in SQL**: in BiteRim, sales inserted
+   own UI or official API. **No business `INSERT`s in SQL**: in MenuDeck, sales inserted
    through SQL left "Most ordered" stale, and it looked like a bug.
 4. **The state reader is read-only** (`read_only: true` in `rehearsal.yaml`).
 5. **Seal before you look.** Sheets, bets and Arm A are sealed (`paperfolk seal`) before any
@@ -72,7 +72,7 @@ products.
 A subagent reads the repo against the sheets and writes `arm-a.md`: for each promise, what
 code backs it and what risk it sees, with a full `file:line` from the root of `repo` (or with
 the `repos` prefix). It runs nothing and doesn't read `bets.md`. **Verify every serious claim
-yourself** by opening the cited line (in TableRim and in Winerim, a subagent claimed
+yourself** by opening the cited line (in TableGrid and in CellarList, a subagent claimed
 something false).
 
 Then run `paperfolk seal`. From here on, the sheets, `rehearsal.yaml`, `bets.md` and
@@ -131,7 +131,7 @@ there that are real images.
 
 1. **Triage.** Every customer complaint is a _candidate_. It's confirmed only by the browser
    **and** either state (snapshot/diff) **or** code. **Check the diary against its own
-   screenshots** before believing it: in Winerim a diary said "Yes by default" while its
+   screenshots** before believing it: in CellarList a diary said "Yes by default" while its
    screenshot (and the code) said "No". If diary and screenshot disagree, the screenshot
    wins; if there's no screenshot of the step, it's an unconfirmed candidate. Actively look
    for the innocent explanation: an environment artifact (worker not started, data inserted

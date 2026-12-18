@@ -131,8 +131,8 @@ describe("init → seal → snapshot --diff → check → report on the compiled
   });
 });
 
-describe("TableRim fixture: rescue, delivery setup and the over-reaction", () => {
-  const dir = fixture("tablerim");
+describe("TableGrid fixture: rescue, delivery setup and the over-reaction", () => {
+  const dir = fixture("tablegrid");
 
   it("seals and takes S_0 → S_1 → S_1b (AFTER_INTERVENTION) → S_2", () => {
     expect(paperfolk(dir, "seal").code).toBe(0);
@@ -213,8 +213,8 @@ describe("TableRim fixture: rescue, delivery setup and the over-reaction", () =>
   });
 });
 
-describe("BiteRim fixture: the soft verdict", () => {
-  const dir = fixture("biterim");
+describe("MenuDeck fixture: the soft verdict", () => {
+  const dir = fixture("menudeck");
 
   it("rejects ship_with_help for C3 while its central promise was never rehearsed", () => {
     expect(paperfolk(dir, "seal").code).toBe(0);

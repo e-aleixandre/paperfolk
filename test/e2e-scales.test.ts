@@ -58,7 +58,7 @@ day_1:
 `;
 
 const MAP = `version: 1
-product: Winerim
+product: CellarList
 capabilities:
   - { id: list.sell-out, domain: List, title: Mark a wine sold out, critical: true, testable: true }
   - { id: list.add, domain: List, title: Add a wine, critical: true, testable: true }
@@ -93,7 +93,7 @@ function product(base: string): string {
 function rehearsalYaml(sha: string): string {
   return `version: 1
 product:
-  name: Winerim
+  name: CellarList
   revision: web@${sha}
   repos:
     backend: ../backend
@@ -235,7 +235,7 @@ describe("phase 3 · coverage of two rehearsals", () => {
 
     const run = paperfolk(work, "coverage", "--map", "map.yaml", "--runs", "launch,feature");
     expect(run.code).toBe(0);
-    expect(run.stdout).toContain("Winerim · 2 rehearsal(s) · 5 capabilities (4 testable)");
+    expect(run.stdout).toContain("CellarList · 2 rehearsal(s) · 5 capabilities (4 testable)");
     expect(run.stdout).toContain("covered:  75 % (3)");
     expect(run.stdout).toContain("verified: 50 % (2)");
     expect(run.stdout).toContain("failed:   25 % (1)");

@@ -1,9 +1,9 @@
 version: 1
 product:
-  name: TableRim
+  name: TableGrid
   revision: main@ccccda0
   url: http://127.0.0.1:3910
-  repo: ../tablerim-repo
+  repo: ../tablegrid-repo
 timezone: Europe/Madrid
 owner: Product owner
 snapshot:

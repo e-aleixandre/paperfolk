@@ -6,7 +6,7 @@ import { cleanTemp, fixture, paperfolk, ROOT, tempDir } from "./helpers.js";
 afterAll(cleanTemp);
 
 function withReader(script: string, extra = ""): string {
-  const dir = fixture("biterim");
+  const dir = fixture("menudeck");
   writeFileSync(join(dir, "reader.mjs"), script);
   if (extra !== "") {
     const path = join(dir, "rehearsal.yaml");
@@ -73,7 +73,7 @@ describe("init safety", () => {
 
 describe("seal validation", () => {
   it("lists every problem of rehearsal.yaml and every sheet at once", () => {
-    const dir = fixture("biterim");
+    const dir = fixture("menudeck");
     writeFileSync(join(dir, "sheets/sheet-2.yaml"), "version: 1\nid: C1\ncustomer: x\n");
     writeFileSync(join(dir, "sheets/sheet-4.yaml"), "a: [\n");
     const rehearsal = join(dir, "rehearsal.yaml");
@@ -91,12 +91,12 @@ describe("seal validation", () => {
   });
 
   it("rejects duplicated sheet ids and symlinked sheets", () => {
-    const dir = fixture("biterim");
+    const dir = fixture("menudeck");
     writeFileSync(join(dir, "sheets/sheet-9.yaml"), readFileSync(join(dir, "sheets/sheet-1.yaml")));
     expect(paperfolk(dir, "seal").stderr).toContain(
       "sheets/sheet-9.yaml: repeats id C1 from sheets/sheet-1.yaml",
     );
-    const other = fixture("biterim");
+    const other = fixture("menudeck");
     const outside = join(tempDir(), "s.yaml");
     writeFileSync(outside, readFileSync(join(other, "sheets/sheet-1.yaml")));
     symlinkSync(outside, join(other, "sheets/sheet-0.yaml"));
@@ -106,7 +106,7 @@ describe("seal validation", () => {
 
 describe("snapshot reader", () => {
   it("rejects unsafe tags and existing snapshots", () => {
-    const dir = fixture("biterim");
+    const dir = fixture("menudeck");
     expect(paperfolk(dir, "snapshot", "../S_0").stderr).toContain("tag like S_0");
     expect(paperfolk(dir, "snapshot", "S-1").stderr).toContain('(no "-")');
     expect(paperfolk(dir, "snapshot", "S_0", "--diff", "S_0").code).toBe(2);
@@ -143,7 +143,7 @@ describe("snapshot reader", () => {
   });
 
   it("explains a reader program that does not exist", () => {
-    const dir = fixture("biterim");
+    const dir = fixture("menudeck");
     const path = join(dir, "rehearsal.yaml");
     writeFileSync(
       path,
@@ -172,10 +172,10 @@ describe("snapshot reader", () => {
 
 describe("evidence the checker does not take on trust", () => {
   it("refuses a product repo inside the rehearsal and a fake image", () => {
-    const dir = fixture("biterim");
+    const dir = fixture("menudeck");
     const path = join(dir, "rehearsal.yaml");
     const original = readFileSync(path, "utf8");
-    writeFileSync(path, original.replace("repo: ../biterim-repo", "repo: ."));
+    writeFileSync(path, original.replace("repo: ../menudeck-repo", "repo: ."));
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "check").stderr).toContain(
       "product.repo (.): cannot be the rehearsal folder",
@@ -194,7 +194,7 @@ describe("evidence the checker does not take on trust", () => {
   });
 
   it("recomputes a missing diff between two existing snapshots", () => {
-    const dir = fixture("biterim");
+    const dir = fixture("menudeck");
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_1").code).toBe(0);

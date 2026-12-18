@@ -30,7 +30,7 @@ export function cleanTemp(): void {
 }
 
 /** A writable copy of a fixture rehearsal, next to a copy of its product repo. */
-export function fixture(name: "tablerim" | "biterim"): string {
+export function fixture(name: "tablegrid" | "menudeck"): string {
   const base = tempDir();
   const dir = join(base, name);
   cpSync(join(ROOT, "test", "fixtures", name), dir, { recursive: true });

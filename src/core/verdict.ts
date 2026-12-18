@@ -1,8 +1,8 @@
 import type { PromiseRecord, SheetPromise, Verdict } from "./schemas.js";
 
 // The verdict is computed, never written: in both real rehearsals the
-// written verdicts drifted (too soft in BiteRim, three "do not ship" in
-// TableRim where one only needed a phone number filled in). Order of the
+// written verdicts drifted (too soft in MenuDeck, three "do not ship" in
+// TableGrid where one only needed a phone number filled in). Order of the
 // rules: a proven product/offer blocker wins, then anything critical that has
 // no proof, then delivery conditions, and only then a clean ship.
 

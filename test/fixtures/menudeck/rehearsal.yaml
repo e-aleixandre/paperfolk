@@ -1,9 +1,9 @@
 version: 1
 product:
-  name: BiteRim
+  name: MenuDeck
   revision: main@5d1e0a7
   url: http://127.0.0.1:3910
-  repo: ../biterim-repo
+  repo: ../menudeck-repo
 timezone: Europe/Madrid
 owner: Product owner
 snapshot:

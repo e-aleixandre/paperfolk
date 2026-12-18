@@ -235,3 +235,9 @@ pnpm test:coverage    # 100 % required in src/core/
 `src/core/` is pure (Zod schemas, the judge, the diff, report rendering) and fully covered;
 `src/commands/` does the I/O and is tested end to end against the compiled binary, using two
 synthetic rehearsal records modeled on real rehearsals (`test/fixtures/`).
+
+## Links and license
+
+Website: <https://paperfolk.dev> · Source: <https://github.com/e-aleixandre/paperfolk>
+
+Paperfolk is released under the [MIT License](LICENSE).

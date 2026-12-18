@@ -62,7 +62,7 @@ describe("computeVerdict", () => {
     expect(offer.reasons).toEqual(['"Promise a" (a) failed: offer blocker']);
   });
 
-  it("has insufficient evidence when a critical promise was not tested (BiteRim C3)", () => {
+  it("has insufficient evidence when a critical promise was not tested (MenuDeck C3)", () => {
     const result = computeVerdict([verified("margin"), untested("variance")], ["guide"]);
     expect(result.verdict).toBe("insufficient_evidence");
     expect(result.reasons).toEqual(['"Promise variance" (variance) was not tested: no channel']);
@@ -75,7 +75,7 @@ describe("computeVerdict", () => {
     expect(result.reasons[0]).toContain("remedy was not tried");
   });
 
-  it("ships with help when the only fix is a proven delivery setup (TableRim C3)", () => {
+  it("ships with help when the only fix is a proven delivery setup (TableGrid C3)", () => {
     const result = computeVerdict(
       [configured("group-9"), verified("gdpr"), untested("notifications", false)],
       [],
@@ -93,7 +93,7 @@ describe("computeVerdict", () => {
     expect(computeVerdict([verified("a")], ["3-step guide"]).verdict).toBe("ship_with_help");
   });
 
-  it("keeps the original blocker when a critical promise only worked after a rescue (TableRim C1)", () => {
+  it("keeps the original blocker when a critical promise only worked after a rescue (TableGrid C1)", () => {
     const result = computeVerdict([rescued("floor-plan"), verified("schedule")], []);
     expect(result.verdict).toBe("do_not_ship");
     expect(result.reasons[0]).toContain("only worked after a rescue; the product blocker remains");

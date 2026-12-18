@@ -15,7 +15,7 @@ const cap = (id: string, extra: Partial<ProductMap["capabilities"][number]> = {}
 
 const map: ProductMap = {
   version: 1,
-  product: "Winerim",
+  product: "CellarList",
   revision: "main@1",
   capabilities: [
     cap("menu.create"),

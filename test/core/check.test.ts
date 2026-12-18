@@ -102,7 +102,7 @@ describe("checkReport · promise coverage", () => {
 });
 
 describe("checkReport · written verdict", () => {
-  it("rejects a soft verdict with the exact reason (BiteRim C3)", () => {
+  it("rejects a soft verdict with the exact reason (MenuDeck C3)", () => {
     const promises = [
       { id: "C1.a", state: "untested", reason: "stock counts in the same minute." },
       { id: "C1.b", state: "untested", reason: "no channel" },
@@ -114,7 +114,7 @@ describe("checkReport · written verdict", () => {
     ]);
   });
 
-  it("rejects an over-reaction and explains it with the delivery condition (TableRim C3)", () => {
+  it("rejects an over-reaction and explains it with the delivery condition (TableGrid C3)", () => {
     const promises = [
       {
         id: "C1.a",
@@ -216,7 +216,7 @@ describe("checkReport · evidence", () => {
   });
 
   it("resolves a prefixed path against the matching repo of product.repos", () => {
-    const product = { name: "Winerim", revision: "main@1", repos: { backend: "../be" } };
+    const product = { name: "CellarList", revision: "main@1", repos: { backend: "../be" } };
     const multi: Rehearsal = { ...rehearsal, product };
     const seen: string[] = [];
     const codeLines = (repo: string, path: string) => {
