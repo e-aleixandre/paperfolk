@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkCommand } from "./commands/check.js";
+import { compareCommand } from "./commands/compare.js";
 import { coverageCommand } from "./commands/coverage.js";
 import { initCommand } from "./commands/init.js";
 import { reportCommand } from "./commands/report.js";
@@ -11,7 +12,7 @@ import { snapshotCommand } from "./commands/snapshot.js";
 import { codeOf, UsageError } from "./fsx.js";
 import { EXIT, type Io, VERSION } from "./io.js";
 
-// Entry point: six deterministic commands, nothing else. Paperfolk never
+// Entry point: seven deterministic commands, nothing else. Paperfolk never
 // calls a model and never opens a browser; the agents do, following SKILL.md.
 
 const USAGE = `paperfolk ${VERSION} · pre-launch dress rehearsal
@@ -28,9 +29,14 @@ Usage:
   paperfolk report [--dir <dir>] [--out <file>]   render report.html (1 page)
   paperfolk coverage --map <map.yaml> --runs <dir1,dir2,...> [--out <file>] [--json]
                                                   add up several rehearsals against the map: coverage.html
+  paperfolk compare --before <dir> --after <dir> [--out <file>] [--json]
+  paperfolk compare --map <map.yaml> --before <dir1,...> --after <dir1,...> [--out <file>] [--json]
+                                                  what got better or worse between two runs
+                                                  (--out writes compare.html)
   paperfolk --version, -v                         version and commit of the binary
 
-Exit codes: 0 ship (with or without help) · 1 at least one customer: do not ship ·
+Exit codes: compare: 0 no regressions · 1 at least one regression · 2 error.
+Otherwise: 0 ship (with or without help) · 1 at least one customer: do not ship ·
 3 insufficient evidence · 2 configuration, validation or integrity error.`;
 
 const DIR = { dir: { type: "string", default: "." } } as const;
@@ -65,6 +71,28 @@ function coverage(args: string[], io: Io): Promise<number> {
     .map((run) => run.trim())
     .filter((run) => run !== "");
   return coverageCommand({ map: values.map, runs, out: values.out, json: values.json }, io);
+}
+
+function compare(args: string[], io: Io): Promise<number> {
+  const options = {
+    before: { type: "string" },
+    after: { type: "string" },
+    map: { type: "string" },
+    out: { type: "string" },
+    json: { type: "boolean", default: false },
+  } as const;
+  const { values, positionals } = parseArgs({
+    args,
+    strict: true,
+    allowPositionals: true,
+    options,
+  });
+  expect(positionals, 0);
+  const { before, after } = values;
+  if (before === undefined || after === undefined) {
+    throw new UsageError(["compare needs --before <dir> and --after <dir>", "", USAGE]);
+  }
+  return compareCommand({ before, after, map: values.map, out: values.out, json: values.json }, io);
 }
 
 async function dispatch(command: string, args: string[], io: Io): Promise<number> {
@@ -117,6 +145,8 @@ async function dispatch(command: string, args: string[], io: Io): Promise<number
     }
     case "coverage":
       return coverage(args, io);
+    case "compare":
+      return compare(args, io);
     default:
       throw new UsageError([`unknown command: ${command}`, "", USAGE]);
   }

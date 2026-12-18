@@ -273,7 +273,7 @@ Reference:
   `{ type: "rescue", description, blocked_by: "product" | "offer" }`, `evidence`,
   optional `no_reader` and `note`); `untested` (`reason`).
 - **Evidence, by `type`:** `screenshot` (`path`, optional `note`), `diff` (`from`, `to`,
-  optional `change`), `snapshot` (`tag`, optional `field`), `code` (`ref`: `path/file.ts:12` or `…:12-20`).
+  optional `change`), `snapshot` (`tag`, optional `field`: a dotted path such as `summary.tables`, or the path `diff` prints, `wines[id=7].soldout`, `wines[0].price`; a `[key=value]` selector must match exactly one item), `code` (`ref`: `path/file.ts:12` or `…:12-20`).
 - **Findings:** `id`, `title`, `sheet`, `promise` (required for a `blocker`), `area`
   (`product` | `offer` | `delivery`), `severity` (`blocker` | `friction`),
   `after_intervention` (default `false`), `evidence`.
@@ -319,7 +319,9 @@ present the report, say it covers that feature, never "the product is ready".
 product's capabilities and review it with the owner before starting; each batch is a regular
 rehearsal folder whose promises cite their `capability`. After each batch,
 `paperfolk coverage --map map.yaml --runs <batches>` shows what's missing: propose the next
-batch from the critical gaps.
+batch from the critical gaps. To show progress between two dated runs, use
+`paperfolk compare --before <dir> --after <dir> --out compare.html` (add `--map` and comma-separated
+folders for coverage runs); exit 1 means something regressed (a worse verdict or state, or a verified critical capability no longer tried); exit 2 means the runs are of different products or invalid.
 
 ## Per-harness adaptation
 

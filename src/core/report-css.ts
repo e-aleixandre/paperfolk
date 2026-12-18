@@ -31,9 +31,11 @@ code{font:13px/1.45 var(--mono);letter-spacing:0}
 .mast,.meta,.heading,.first h2,.person,.rubric,.foot,.legend,.domain h3,summary{display:flex;align-items:center}
 .mast{position:relative;gap:21px;padding:20px var(--pad);border-bottom:3px double #6f614e}
 .logo{width:142px}.filename{padding-left:21px;border-left:1px solid #c7bca9;font:13px/1.35 var(--mono);color:var(--quiet)}
-.meta{gap:26px;margin-left:auto;max-width:45%;justify-content:flex-end}
-.meta div{display:flex;align-items:baseline;gap:10px}
-.meta dd{font-weight:600;font-size:15px}.meta div:last-child dd{font:13px var(--mono)}
+.meta{gap:26px;margin-left:auto;max-width:42%;justify-content:flex-end;align-items:flex-start}
+.meta div{display:block}
+.meta dt{white-space:nowrap}.meta dd{font-weight:600;font-size:15px}
+/* The product never breaks mid-word; the revision (several repos) is what wraps. */
+.meta div:first-child{flex:0 1 auto;min-width:min-content}.meta div:first-child dd{overflow-wrap:break-word}.meta div:last-child dd{font:13px var(--mono)}
 .clip{position:absolute;top:-3px;left:calc(50% - 34px);width:68px;height:33px;border-radius:4px 4px 2px 2px;box-shadow:0 3px 5px #4e391d42;
   background:linear-gradient(#1b1916,#615d57 6%,#32302b 12%,#181612 30%,#302d29 89%,#1b1916)}
 .clip:before{content:"";position:absolute;border:3px solid #9a9287;border-radius:11px 11px 6px 6px;inset:-31px 15px 3px;
@@ -118,6 +120,11 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
 .foot p:first-child{color:#40382f;font:12px/1.5 var(--mono);letter-spacing:0;margin-bottom:6px}.foot code{font-size:12px}
 .barcode{flex-shrink:0;width:95px;height:27px;background:repeating-linear-gradient(90deg,#594e41 0 1px,transparent 1px 3px,#594e41 3px 5px,transparent 5px 7px,#594e41 7px 8px,transparent 8px 9px)}
 
+.changes li{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:baseline;padding:11px 0}
+.changes li+li{border-top:1px solid var(--hair)}.changes strong{font-weight:500;line-height:1.42}
+.changes small{display:block;margin-top:3px;color:var(--quiet);font-size:12.5px}
+.pair h3{font-size:22px;margin:2px 0 6px}
+
 /* Coverage uses the same decision palette, with hatching for untested scope. */
 .map-art{width:142px;margin-right:10px}
 .bar{display:flex;height:13px;gap:2px;margin-top:24px;background:var(--sheet)}
@@ -156,8 +163,8 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
   :root{--pad:19px}body{padding:28px 14px 36px;background-size:18px 18px;font-size:14px}
   .clip{display:none}.mast{gap:12px;flex-wrap:wrap;padding-block:16px 13px}
   .logo{width:124px}.filename{margin-left:auto;border:0;padding:0;font-size:12px}
-  .meta{width:100%;max-width:none;justify-content:space-between;gap:10px;border-top:1px solid var(--hair);padding-top:12px}
-  .meta div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.meta div:last-child{justify-content:end}
+  .meta{width:100%;max-width:none;justify-content:flex-start;gap:24px;border-top:1px solid var(--hair);padding-top:12px}
+  .meta div:last-child{flex:1}
   .meta dt{font-size:10px}.meta dd,.meta div:last-child dd{font-size:12px}
   .overview{padding-block:23px 20px}.heading{display:block;position:relative;margin-bottom:19px}
   .map-art{width:88px;margin:0;position:absolute;top:-9px;right:0}.kicker{font-size:10.5px}
@@ -168,7 +175,7 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
   .figures>div:nth-child(odd){border-left:0}.figures>div:nth-child(n+3){border-top:1px solid var(--line)}
   .figures dd{font-size:30px}.figures dt{font-size:10px;letter-spacing:.035em}.verdicts dt:before{margin-right:5px}
   .first,.block,.pair section{padding-block:21px}.first h2{gap:9px}.first h2:before{width:25px;height:25px;font-size:15px}
-  .first li,.gaps a{grid-template-columns:1fr;gap:5px;padding-block:12px}.first ol{margin-top:5px}.first strong{font-size:15px}
+  .first li,.gaps a,.changes li{grid-template-columns:1fr;gap:5px;padding-block:12px}.first ol{margin-top:5px}.first strong{font-size:15px}
   .first li:last-child{padding-bottom:0}.first small,.gaps small{font-size:11px;grid-column:1}
   .gaps li{padding:0}.gaps small{margin:0}.gaps a{position:relative;padding-right:24px}
   .gaps small:after{position:absolute;right:4px;top:calc(50% - 12px)}
@@ -203,7 +210,7 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
 }
 @media(max-width:365px){
   :root{--pad:13px}.map-art{display:none}.heading:has(.map-art) .kicker{max-width:none}
-  .meta div{display:block}.meta div:last-child{text-align:right}.seal{flex-wrap:wrap;justify-content:start}
+  .meta div{display:block}.seal{flex-wrap:wrap;justify-content:start}
   .stamp.large{font-size:10px}.figures>div{padding-inline:8px}.legend{grid-template-columns:1fr}
 }
 @media print{

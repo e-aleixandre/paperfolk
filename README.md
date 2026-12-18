@@ -14,8 +14,8 @@ Paperfolk comes in two parts:
   reads the code against what was sold, sends blind customers through the product in a
   browser over two acts, and triages what they report with healthy skepticism.
 - **The `paperfolk` CLI** — five deterministic commands that act as gates the agent has to
-  pass through, plus a sixth, `coverage`, that aggregates several rehearsals against a
-  product map. **It never calls a model or opens a browser**, and it computes the verdict
+  pass through, plus `coverage` (aggregates several rehearsals against a product map) and
+  `compare` (what got better or worse between two runs). **It never calls a model or opens a browser**, and it computes the verdict
   instead of letting anyone write it.
 
 ## Install
@@ -59,6 +59,7 @@ record is private.
 | `paperfolk check [--dir <dir>] [--json]` | The judge. Validates `report.json` and checks that nothing sealed has changed; that every promise on every sheet has a state and evidence; that every piece of evidence exists (an image under `screenshots/`, a snapshot, a diff recomputed from its snapshots — with its `change` present in it — or a `file:line` in `product.repo`/`repos`); that a verified `mutates_state` promise cites a diff whose `change` really changed, or a snapshot whose `field` differs from the first one; that all cited snapshots were taken by the same reader (`reader_sha256`); that blocker findings match their promise's state; that no snapshot predates the seal; and that every intervention is marked. Then it **computes the verdict** per customer. If `report.json` carries a `written_verdict` that disagrees, it rejects it and explains why. |
 | `paperfolk report [--dir <dir>] [--out <file>]` | Runs `check` again and, only if it passes, renders `report.html`: a self-contained page (no network, no JavaScript) that reads well on desktop and mobile. At the top, "Fix first" lists up to five items, most severe first; friction and dismissed findings are collapsed under `<details>`. |
 | `paperfolk coverage --map <map.yaml> --runs <dir1,dir2,…> [--out <file>] [--json]` | Runs `check` on each rehearsal (rejecting any that fails or cites a `capability` missing from the map) and aggregates their promises per capability: `verified`, `after_intervention`, `partial`, `failed`, `untested` or `not_testable`. Prints % covered, % verified, % failed and the gaps, and writes `coverage.html` (next to `map.yaml` unless you pass `--out`). A failure counts as covered, never as passed. |
+| `paperfolk compare --before <dir> --after <dir> [--out <file>] [--json]` | Re-runs `check` on both rehearsals (never trusting a stale `report.html`) and classifies each sheet verdict (improved, regressed, same, added, removed) and each promise (`fixed`, `regressed`, `still_failing`, `still_passing`, `added`, `removed`, `other`). With `--map <map.yaml>`, `--before`/`--after` take comma-separated rehearsal folders and it compares `coverage` instead, per capability (`fixed`, `regressed`, `newly_covered`, `still_failing`, `still_passing`, `unchanged`, `untested`). `--out` writes `compare.html`. Both runs must be of the same `product.name` and are never the same folders. Integrity notices of both runs are printed to stderr and shown in `compare.html`. **A regression** is: a sheet verdict that got worse (`ship` > `ship_with_help` > `insufficient_evidence` > `do_not_ship`); a promise that got worse (`verified` > `after_intervention` > `failed`/rescued); a capability that got worse (`verified` > `partial` > `after_intervention` > `failed`); or, in map mode, a **critical** capability that was `verified` and is now untested or not testable (the proof is gone). Exit `0` no regressions · `1` at least one · `2` invalid input. `--json` keys are snake_case, as in `coverage --json`. |
 
 ### Exit codes
 
@@ -164,6 +165,9 @@ full reference and an example.
 ```bash
 paperfolk coverage --map map.yaml --runs rehearsals/onboarding,rehearsals/floor,rehearsals/stock
 ```
+
+- **Evolution between runs**: `paperfolk compare --before rehearsals/2026-12-01 --after rehearsals/2026-12-15 --out compare.html`
+  (or with `--map` for coverage runs) shows what was fixed and what regressed.
 
 ## The rehearsal folder
 

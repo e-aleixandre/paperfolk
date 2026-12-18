@@ -27,7 +27,7 @@ export type CoverageArgs = {
   readonly json: boolean;
 };
 
-async function loadMap(path: string, shown: string): Promise<ProductMap> {
+export async function loadMap(path: string, shown: string): Promise<ProductMap> {
   let value: unknown;
   try {
     value = parseYaml(await readFile(path, "utf8"));
@@ -47,7 +47,7 @@ function currentReport(dir: string): boolean {
   return statSync(join(dir, "report.html")).mtimeMs >= statSync(join(dir, "report.json")).mtimeMs;
 }
 
-async function loadRun(dir: string, shown: string, out: string): Promise<RehearsalRun> {
+export async function loadRun(dir: string, shown: string, out: string): Promise<RehearsalRun> {
   let checked: Awaited<ReturnType<typeof runCheck>>;
   try {
     checked = await runCheck(dir);
@@ -120,7 +120,10 @@ function asJson(c: Extract<Coverage, { ok: true }>) {
   };
 }
 
-function uniqueRuns(args: CoverageArgs, io: Io): Array<{ dir: string; shown: string }> {
+export function uniqueRuns(
+  args: Pick<CoverageArgs, "runs">,
+  io: Io,
+): Array<{ dir: string; shown: string }> {
   if (args.runs.length === 0) throw new UsageError(["--runs needs at least one rehearsal folder"]);
   const seen = new Map<string, string>();
   return args.runs.map((run) => {

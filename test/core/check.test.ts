@@ -11,6 +11,8 @@ import {
   screenshot,
   seal,
   sheet,
+  snap,
+  snapshots,
   withEvidence,
 } from "./base.js";
 
@@ -197,13 +199,33 @@ describe("checkReport · evidence", () => {
       `${at}[2]: the range of src/app.ts:20-10 runs backwards`,
       `${at}[3]: src/missing.ts does not exist in the repository`,
       `${at}[4]: missing snapshots/S_9.json: run paperfolk snapshot S_9`,
-      `${at}[5]: snapshot S_1 does not contain "summary.chairs"`,
+      `${at}[5]: snapshot S_1 does not contain "summary.chairs" (there is no "chairs")`,
       `${at}[6]: missing snapshots/S_3.json`,
       `${at}[7]: the diff S_0 → S_1 has no change in "accounts[id=other]": it changes "accounts[id=t].tables[id=1]", "summary.tables"`,
       `${at}[8]: S_1 is not earlier than S_0: a diff goes from the earlier snapshot to the later one`,
       `${at}[9]: missing snapshots/S_8.json and snapshots/S_9.json`,
       `${at}[10]: the diff S_0 → S_1 has no change in "captured_at": it changes "accounts[id=t].tables[id=1]", "summary.tables"`,
       `${at}[11]: missing snapshots/diff-S_1-S_2.txt: run paperfolk snapshot S_2 --diff S_1`,
+    ]);
+  });
+
+  it("resolves [key=value] selectors in snapshot fields and explains the misses", () => {
+    const at = "report.json → sheets[C1].promises[C1.a].evidence";
+    const ok = [
+      { type: "snapshot", tag: "S_1", field: "accounts[id=t].tables[id=1].id" },
+      { type: "snapshot", tag: "S_1", field: "accounts.[id=t].tables.0" },
+    ];
+    expect(problemsOf(withEvidence(ok))).toEqual([]);
+    const text = snap("T_1", "tables: 8");
+    const withText = withEvidence([
+      { type: "snapshot", tag: "T_1", field: "tables" },
+      { type: "snapshot", tag: "T_1", field: "chairs" },
+      { type: "snapshot", tag: "S_1", field: "accounts[id=zz]" },
+    ]);
+    const probeWithText = { ...withText, probe: { ...probe, snapshots: [...snapshots, text] } };
+    expect(problemsOf(probeWithText)).toEqual([
+      `${at}[1]: snapshot T_1 does not contain "chairs"`,
+      `${at}[2]: snapshot S_1 does not contain "accounts[id=zz]" (no item matches [id=zz])`,
     ]);
   });
 

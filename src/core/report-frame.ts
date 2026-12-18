@@ -6,8 +6,8 @@ const CSP =
   "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
 type Document = {
-  title: "Launch Report" | "Coverage Map";
-  file: "report.html" | "coverage.html";
+  title: "Launch Report" | "Coverage Map" | "Run Comparison";
+  file: "report.html" | "coverage.html" | "compare.html";
   product: string;
   revision: string;
   content: Html;

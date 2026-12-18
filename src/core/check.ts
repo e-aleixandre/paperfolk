@@ -15,6 +15,7 @@ import {
   type SheetReport,
 } from "./schemas.js";
 import { describeDrift, driftOf } from "./seal.js";
+import { lookupPath } from "./snapshot-path.js";
 import { type ComputedVerdict, computeVerdict, exitFor, type Outcome } from "./verdict.js";
 
 // The deterministic judge. It never trusts the record it is given: every
@@ -85,19 +86,13 @@ export function parseCodeRef(ref: string): { file: string; start: number; end: n
 }
 
 /**
- * A dotted field of snapshot data as comparable text, or null when it is not
+ * A dotted field of snapshot data (numeric indices or [key=value] selectors) as comparable text, or null when it is not
  * there. In a text snapshot the field is a fragment: present or not.
  */
 export function fieldValue(data: unknown, field: string): string | null {
   if (typeof data === "string") return data.includes(field) ? "present" : null;
-  let current: unknown = data;
-  for (const key of field.split(".")) {
-    if (typeof current !== "object" || current === null || !Object.hasOwn(current, key)) {
-      return null;
-    }
-    current = Reflect.get(current, key);
-  }
-  return JSON.stringify(current) ?? "undefined";
+  const found = lookupPath(data, field);
+  return found.found ? (JSON.stringify(found.value) ?? "undefined") : null;
 }
 
 /** Whether a dotted field exists in snapshot data (or appears in a text snapshot). */
@@ -188,6 +183,13 @@ function diffProblem(
   return `the diff ${from} → ${to} has no change in "${change}": it changes ${some.join(", ")}${more}`;
 }
 
+function fieldProblem(found: SnapshotInfo, field: string | undefined, tag: string): string | null {
+  if (field === undefined || hasField(found.data, field)) return null;
+  const why = typeof found.data === "string" ? null : lookupPath(found.data, field);
+  const detail = why !== null && !why.found ? ` (${why.reason})` : "";
+  return `snapshot ${tag} does not contain "${field}"${detail}`;
+}
+
 /** Why a piece of evidence cannot be verified on disk, or null when it can. */
 function evidenceProblem(evidence: Evidence, ctx: Ctx): string | null {
   switch (evidence.type) {
@@ -202,9 +204,7 @@ function evidenceProblem(evidence: Evidence, ctx: Ctx): string | null {
       if (found === undefined) {
         return `missing snapshots/${evidence.tag}.json: run paperfolk snapshot ${evidence.tag}`;
       }
-      return evidence.field === undefined || hasField(found.data, evidence.field)
-        ? null
-        : `snapshot ${evidence.tag} does not contain "${evidence.field}"`;
+      return fieldProblem(found, evidence.field, evidence.tag);
     }
     case "diff":
       return diffProblem(evidence.from, evidence.to, evidence.change, ctx);
