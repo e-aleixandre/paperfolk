@@ -1,0 +1,31 @@
+{
+  "captured_at": "2026-12-18T07:30:00Z",
+  "cuentas": [
+    {
+      "id": "taberna-el-mirador",
+      "platos": [],
+      "publicada": false
+    },
+    {
+      "id": "bistro-nomada",
+      "equipo": [
+        {
+          "id": "dueña",
+          "rol": "owner"
+        }
+      ],
+      "agotados": []
+    },
+    {
+      "id": "brasa-y-barra",
+      "platos": [
+        {
+          "id": "chuleton",
+          "precio": 6200
+        }
+      ],
+      "recuentos": [],
+      "equipo": []
+    }
+  ]
+}

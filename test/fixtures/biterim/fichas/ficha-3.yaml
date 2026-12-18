@@ -1,0 +1,28 @@
+version: 1
+id: F3
+cliente: Brasa & Barra
+perfil: Escandallo y caja · dueño en escritorio y jefe de cocina en móvil
+punto_de_partida: Carta con escandallos al 67 % y una semana de ventas cargada por la vía oficial.
+roles:
+  - rol: dueño
+    dispositivo: escritorio
+    viewport: 1440x900
+  - rol: jefe de cocina
+    dispositivo: móvil
+    viewport: 390x844
+promesas:
+  - id: F3.margen
+    texto: El simulador calcula el margen de subir un precio y lo aplica.
+    critica: true
+  - id: F3.recuento
+    texto: El jefe de cocina hace recuentos desde el móvil en la cámara.
+    critica: true
+  - id: F3.desviacion
+    texto: La desviación de la semana sale en euros y explica qué producto la causa.
+    critica: true
+  - id: F3.rol-cocina
+    texto: Cocina hace pedidos y recuentos sin ver márgenes.
+    critica: false
+dia_1:
+  - "Sube un euro el chuletón y comprueba que el QR lo muestra."
+  - "Haz el recuento de la cámara y dime dónde se nos ha ido el dinero esta semana."

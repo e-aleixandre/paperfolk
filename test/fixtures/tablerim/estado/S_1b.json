@@ -1,0 +1,125 @@
+{
+  "captured_at": "2026-12-18T08:55:00Z",
+  "cuentas": [
+    {
+      "id": "asador-la-encina",
+      "floor_plans": [
+        {
+          "id": 10,
+          "name": "Principal"
+        }
+      ],
+      "services": [
+        {
+          "id": 1,
+          "name": "Comida",
+          "from": "13:00",
+          "to": "15:30"
+        },
+        {
+          "id": 2,
+          "name": "Cena",
+          "from": "20:00",
+          "to": "23:00"
+        }
+      ],
+      "tables": [
+        {
+          "id": 101,
+          "label": "1",
+          "min_covers": 2
+        },
+        {
+          "id": 102,
+          "label": "2",
+          "min_covers": 2
+        },
+        {
+          "id": 103,
+          "label": "3",
+          "min_covers": 2
+        },
+        {
+          "id": 104,
+          "label": "4",
+          "min_covers": 2
+        },
+        {
+          "id": 105,
+          "label": "5",
+          "min_covers": 2
+        },
+        {
+          "id": 106,
+          "label": "6",
+          "min_covers": 2
+        },
+        {
+          "id": 107,
+          "label": "7",
+          "min_covers": 2
+        },
+        {
+          "id": 108,
+          "label": "8",
+          "min_covers": 2
+        }
+      ],
+      "reservations": [
+        {
+          "id": 41,
+          "status": "confirmed",
+          "guest": "Prieto"
+        },
+        {
+          "id": 42,
+          "status": "confirmed",
+          "guest": "Vidal"
+        }
+      ],
+      "guests": []
+    },
+    {
+      "id": "taberna-del-puerto",
+      "info": {
+        "phone": null
+      },
+      "floor_plans": [
+        {
+          "id": 1,
+          "name": "Sala"
+        }
+      ],
+      "reservations": [
+        {
+          "id": 31,
+          "status": "booked",
+          "covers": 4,
+          "guest": 7
+        },
+        {
+          "id": 32,
+          "status": "booked",
+          "covers": 2,
+          "guest": 7
+        }
+      ],
+      "guests": [
+        {
+          "id": 7,
+          "name": "Elena Navarro",
+          "phone": "+34600000007",
+          "erased_at": null
+        }
+      ],
+      "allergy_records": [
+        {
+          "id": 1,
+          "guest": 7,
+          "allergens": ["marisco"],
+          "consent": "given"
+        }
+      ]
+    }
+  ]
+}

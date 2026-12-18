@@ -1,0 +1,24 @@
+version: 1
+id: F1
+cliente: Asador La Encina
+perfil: Cuenta vacía · dueño en escritorio
+punto_de_partida: Alta por soporte sin plano base; nada configurado.
+roles:
+  - rol: dueño
+    dispositivo: escritorio
+    viewport: 1440x900
+promesas:
+  - id: F1.plano
+    texto: El dueño monta su primer plano y sus mesas sin ayuda.
+    critica: true
+  - id: F1.horario
+    texto: Cambiar el horario de un servicio conserva los días que ya tienen reservas.
+    critica: true
+  - id: F1.crm
+    texto: El CRM deja anotar clientes, etiquetas y notas VIP.
+    critica: true
+dia_1:
+  - "Deja el restaurante listo para recibir reservas esta semana."
+dia_2:
+  - "Retrasa la comida una hora y cancela una reserva que te han anulado por teléfono."
+  - "Apunta a tu cliente habitual como VIP."

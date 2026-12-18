@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "fichas": [
+    {
+      "id": "F1",
+      "resumen": "Sin plano base la cuenta queda muerta en «Cargando el plano…»; el Día 2 solo fue posible tras crear el plano por soporte.",
+      "promesas": [
+        {
+          "id": "F1.plano",
+          "estado": "tras_intervencion",
+          "intervencion": {
+            "tipo": "rescate",
+            "descripcion": "El Regidor creó por la API oficial el plano, la Sala, 8 mesas y 2 reservas.",
+            "bloqueo_original": "producto"
+          },
+          "evidencias": [
+            {
+              "tipo": "captura",
+              "ruta": "capturas/F1/05b-config-plano-stuck.png"
+            },
+            {
+              "tipo": "snapshot",
+              "tag": "S_1",
+              "campo": "cuentas"
+            },
+            {
+              "tipo": "diff",
+              "de": "S_1",
+              "a": "S_1b",
+              "cambio": "cuentas[id=asador-la-encina].floor_plans"
+            }
+          ]
+        },
+        {
+          "id": "F1.horario",
+          "estado": "verificada",
+          "evidencias": [
+            {
+              "tipo": "diff",
+              "de": "S_1b",
+              "a": "S_2",
+              "cambio": "cuentas[id=asador-la-encina].services"
+            }
+          ],
+          "nota": "El día 19 conserva su horario anterior."
+        },
+        {
+          "id": "F1.crm",
+          "estado": "fallida",
+          "bloqueo": "producto",
+          "evidencias": [
+            {
+              "tipo": "captura",
+              "ruta": "capturas/F1/d2-16-cliente-ficha.png"
+            },
+            {
+              "tipo": "codigo",
+              "ref": "web/src/ui/Pages.tsx:68-105"
+            }
+          ]
+        }
+      ],
+      "arreglar": {
+        "producto": [
+          "Crear el primer plano desde Configuración → Plano.",
+          "Hacer editable el CRM (la API PATCH ya existe)."
+        ],
+        "oferta": [],
+        "entrega": [
+          "Mientras tanto, dar de alta siempre con plano base."
+        ]
+      },
+      "veredicto_redactado": "no_entregar"
+    },
+    {
+      "id": "F3",
+      "resumen": "Alergias, reprogramación y borrado RGPD funcionan; los grupos de 9+ necesitan el teléfono del local en la página pública.",
+      "promesas": [
+        {
+          "id": "F3.grupo-9",
+          "estado": "tras_intervencion",
+          "intervencion": {
+            "tipo": "configuracion_entrega",
+            "descripcion": "Rellenar el teléfono del local en Página pública antes de entregar."
+          },
+          "evidencias": [
+            {
+              "tipo": "captura",
+              "ruta": "capturas/F3/14-mobile-group-9plus.png"
+            },
+            {
+              "tipo": "captura",
+              "ruta": "capturas/F3/23-grupo-con-telefono.png"
+            },
+            {
+              "tipo": "diff",
+              "de": "S_1b",
+              "a": "S_2",
+              "cambio": "cuentas[id=taberna-del-puerto].info.phone"
+            }
+          ]
+        },
+        {
+          "id": "F3.alergias",
+          "estado": "verificada",
+          "evidencias": [
+            {
+              "tipo": "diff",
+              "de": "S_0",
+              "a": "S_1",
+              "cambio": "cuentas[id=taberna-del-puerto].allergy_records"
+            },
+            {
+              "tipo": "captura",
+              "ruta": "capturas/F3/19-retirar-alergias.png"
+            }
+          ]
+        },
+        {
+          "id": "F3.rgpd",
+          "estado": "verificada",
+          "evidencias": [
+            {
+              "tipo": "diff",
+              "de": "S_1b",
+              "a": "S_2",
+              "cambio": "cuentas[id=taberna-del-puerto].guests"
+            }
+          ]
+        },
+        {
+          "id": "F3.avisos",
+          "estado": "no_ensayada",
+          "motivo": "No había canal de mensajería configurado: los mensajes quedaron «skipped»."
+        }
+      ],
+      "arreglar": {
+        "producto": [
+          "Confirmar antes de retirar alergias y permitir deshacer."
+        ],
+        "oferta": [],
+        "entrega": [
+          "Exigir el teléfono del local al dar de alta."
+        ]
+      },
+      "veredicto_redactado": "no_entregar"
+    }
+  ],
+  "hallazgos": [
+    {
+      "id": "H1",
+      "titulo": "Configuración → Plano se queda en «Cargando el plano…» con 0 planos y no deja crear el primero",
+      "ficha": "F1",
+      "promesa": "F1.plano",
+      "area": "producto",
+      "gravedad": "bloqueante",
+      "evidencias": [
+        {
+          "tipo": "captura",
+          "ruta": "capturas/F1/05b-config-plano-stuck.png"
+        },
+        {
+          "tipo": "snapshot",
+          "tag": "S_1",
+          "campo": "cuentas"
+        },
+        {
+          "tipo": "codigo",
+          "ref": "web/src/ui/config/Plano.tsx:31-40"
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "titulo": "Una cuenta sin mesas muestra «Lista de espera» a todas horas en la página pública",
+      "ficha": "F1",
+      "promesa": "F1.plano",
+      "area": "producto",
+      "gravedad": "bloqueante",
+      "evidencias": [
+        {
+          "tipo": "captura",
+          "ruta": "capturas/F1/11-movil-lista-espera.png"
+        }
+      ]
+    },
+    {
+      "id": "H3",
+      "titulo": "El CRM es de solo lectura: ni etiquetas, ni notas VIP, ni «+ Nuevo cliente»",
+      "ficha": "F1",
+      "promesa": "F1.crm",
+      "area": "producto",
+      "gravedad": "bloqueante",
+      "evidencias": [
+        {
+          "tipo": "captura",
+          "ruta": "capturas/F1/d2-16-cliente-ficha.png"
+        },
+        {
+          "tipo": "codigo",
+          "ref": "web/src/ui/Pages.tsx:68-105"
+        }
+      ]
+    },
+    {
+      "id": "H4",
+      "titulo": "La mesa se rotula «Mesa Mesa 9» cuando la etiqueta ya dice «Mesa»",
+      "ficha": "F1",
+      "area": "producto",
+      "gravedad": "friccion",
+      "tras_intervencion": true,
+      "evidencias": [
+        {
+          "tipo": "captura",
+          "ruta": "capturas/F1/d2-10-mesa-mesa-9.png"
+        },
+        {
+          "tipo": "codigo",
+          "ref": "web/src/ui/config/Plano.tsx:128"
+        }
+      ]
+    },
+    {
+      "id": "H5",
+      "titulo": "Sin teléfono, un grupo de 9+ llega a un callejón sin salida",
+      "ficha": "F3",
+      "promesa": "F3.grupo-9",
+      "area": "entrega",
+      "gravedad": "bloqueante",
+      "evidencias": [
+        {
+          "tipo": "captura",
+          "ruta": "capturas/F3/14-mobile-group-9plus.png"
+        },
+        {
+          "tipo": "codigo",
+          "ref": "web/src/public/BookingFlow.tsx:58"
+        },
+        {
+          "tipo": "codigo",
+          "ref": "web/src/public/BookingFlow.tsx:327"
+        }
+      ]
+    },
+    {
+      "id": "H6",
+      "titulo": "Retirar las alergias es un solo toque, sin confirmación ni deshacer",
+      "ficha": "F3",
+      "promesa": "F3.alergias",
+      "area": "producto",
+      "gravedad": "friccion",
+      "evidencias": [
+        {
+          "tipo": "captura",
+          "ruta": "capturas/F3/19-retirar-alergias.png"
+        },
+        {
+          "tipo": "codigo",
+          "ref": "web/src/public/Page.tsx:122-147"
+        }
+      ]
+    }
+  ],
+  "descartados": [
+    {
+      "titulo": "«Colocar sin posición» solapa la mesa 9 sobre la 4",
+      "tipo": "falso_positivo",
+      "ficha": "F1",
+      "motivo": "La BD da x 400–470 y 480–620: están pegadas, no solapadas."
+    },
+    {
+      "titulo": "Avisos de «llega 222 min antes»",
+      "tipo": "artefacto_entorno",
+      "motivo": "El ensayo se jugó a las 09:45, fuera de servicio."
+    },
+    {
+      "titulo": "El plano del móvil no se refresca en vivo",
+      "tipo": "no_confirmado",
+      "motivo": "Causa plausible, no demostrada: hay que instrumentar el stream antes de afirmarlo."
+    }
+  ],
+  "no_ensayado": [
+    {
+      "texto": "Tableta offline-first y cola de sincronización",
+      "motivo": "Ninguna tableta se enlazó como dispositivo ni se cortó la red."
+    },
+    {
+      "texto": "No-show a hora real",
+      "motivo": "El ensayo fue fuera de horario de servicio."
+    }
+  ]
+}

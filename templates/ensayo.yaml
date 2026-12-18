@@ -1,0 +1,33 @@
+# Paperfolk · ensayo general de pre-lanzamiento.
+# Responde a «¿qué pasa si mañana entrego a estos clientes?». Rellénalo antes
+# de sellar (paperfolk seal): después, cualquier cambio queda registrado.
+version: 1
+
+producto:
+  nombre: Comanda # cómo lo llama el cliente
+  revision: main@3f2a9c1 # commit exacto que se ensaya (git rev-parse --short HEAD)
+  url: http://127.0.0.1:5173 # entorno local desechable, nunca producción
+  repo: ../comanda # checkout local: check comprueba las referencias archivo:línea
+
+zona_horaria: Europe/Madrid
+responsable: Ana (producto) # quién decide la entrega con el acta en la mano
+
+# Lectura del estado de negocio entre actos: S_0 antes del Día 1, S_1 tras el
+# Día 1, S_1b si el Regidor interviene, S_2 tras el Día 2. Paperfolk ejecuta
+# este programa (sin shell) con la etiqueta como último argumento y guarda su
+# salida en snapshots/<tag>.json.
+snapshot:
+  command: ["./snapshot.sh"] # copia snapshot.example.sh y adáptalo
+  timeout_seconds: 60
+  format: json # json (recomendado) o text
+  read_only: true # obligatorio: la lectura nunca escribe
+  read_only_how: >-
+    Usuario de Postgres paperfolk_ro con solo SELECT, y cada consulta dentro
+    de BEGIN TRANSACTION READ ONLY.
+  ignore_fields: [captured_at, updated_at, last_seen_at]
+
+# Qué hay que retirar al terminar (lo ejecuta el agente, no Paperfolk).
+desmontaje:
+  - docker compose -p comanda-ensayo down -v
+  - matar por PID los servidores de desarrollo arrancados para el ensayo
+  - borrar las cuentas de prueba creadas por la API oficial
