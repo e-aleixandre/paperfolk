@@ -20,10 +20,10 @@ Paperfolk comes in two parts:
 
 ## Install
 
-Requires Node.js ≥ 22.18. The repository is private for now, so you need read access.
+Requires Node.js ≥ 22.18.
 
 ```bash
-npx --yes github:e-aleixandre/paperfolk#v2 --help      # run without installing
+npx --yes github:e-aleixandre/paperfolk --help      # run without installing
 # or, from a clone:
 pnpm install && pnpm build && pnpm link --global       # puts `paperfolk` on your PATH
 paperfolk --version                                    # version and the commit it was built from
