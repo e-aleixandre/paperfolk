@@ -15,15 +15,15 @@ const PACKAGE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 type KitFile = { readonly to: string; readonly from: string; readonly mode?: number };
 
 const KIT: ReadonlyArray<KitFile> = [
-  { to: "ensayo.yaml", from: "templates/ensayo.yaml" },
-  { to: "fichas/ficha-1.yaml", from: "templates/fichas/ficha-1.yaml" },
+  { to: "rehearsal.yaml", from: "templates/rehearsal.yaml" },
+  { to: "sheets/sheet-1.yaml", from: "templates/sheets/sheet-1.yaml" },
   { to: "snapshot.example.sh", from: "templates/snapshot.example.sh", mode: 0o755 },
-  { to: "apuestas.md", from: "templates/apuestas.md" },
+  { to: "bets.md", from: "templates/bets.md" },
   { to: "SKILL.md", from: "SKILL.md" },
 ];
 
 // Only for the product-wide scale: the capabilities several rehearsals cover.
-const MAP: KitFile = { to: "mapa.yaml", from: "templates/mapa.yaml" };
+const MAP: KitFile = { to: "map.yaml", from: "templates/map.yaml" };
 
 export type InitArgs = { readonly out: string; readonly force: boolean; readonly map: boolean };
 
@@ -32,7 +32,7 @@ async function readKit(kit: ReadonlyArray<KitFile>): Promise<string[]> {
     return await Promise.all(kit.map((file) => readFile(join(PACKAGE_ROOT, file.from), "utf8")));
   } catch (error) {
     throw new UsageError([
-      `faltan las plantillas del paquete (${codeOf(error)}); reinstala paperfolk`,
+      `the package templates are missing (${codeOf(error)}); reinstall paperfolk`,
     ]);
   }
 }
@@ -44,8 +44,8 @@ export async function initCommand(args: InitArgs, io: Io): Promise<number> {
     const entries = await readdir(dir);
     if (entries.length > 0 && !args.force) {
       throw new UsageError([
-        `${shown} ya contiene ${entries.length} archivo(s); no se ha escrito nada.`,
-        "Elige otra carpeta con --out, o añade --force para reescribir solo las plantillas de Paperfolk.",
+        `${shown} already contains ${entries.length} file(s); nothing was written.`,
+        "Pick another folder with --out, or add --force to rewrite only Paperfolk's templates.",
       ]);
     }
   }
@@ -53,8 +53,8 @@ export async function initCommand(args: InitArgs, io: Io): Promise<number> {
   const texts = await readKit(kit);
   try {
     await mkdir(dir, { recursive: true });
-    await assertPlainDir(join(dir, "fichas"), `${shown}/fichas`);
-    await mkdir(join(dir, "fichas"), { recursive: true });
+    await assertPlainDir(join(dir, "sheets"), `${shown}/sheets`);
+    await mkdir(join(dir, "sheets"), { recursive: true });
     for (const [index, file] of kit.entries()) {
       const path = join(dir, file.to);
       await writeAtomic(path, String(texts[index]), file.mode);
@@ -62,15 +62,15 @@ export async function initCommand(args: InitArgs, io: Io): Promise<number> {
     }
   } catch (error) {
     if (error instanceof UsageError) throw error;
-    throw new UsageError([`no se puede escribir en ${shown} (${codeOf(error)})`]);
+    throw new UsageError([`cannot write to ${shown} (${codeOf(error)})`]);
   }
-  io.out(`Ensayo de Paperfolk creado en ${shown}:`);
+  io.out(`Paperfolk rehearsal created in ${shown}:`);
   for (const file of kit) io.out(`  ${join(shown, file.to)}`);
   io.out("");
-  io.out("Siguiente paso: pide a tu agente que lea");
+  io.out("Next: ask your agent to read");
   io.out(`  ${join(shown, "SKILL.md")}`);
-  io.out("y siga sus fases. Cuando las fichas estén listas:");
-  io.out(`  paperfolk seal --dry-run --dir ${shown}   (solo valida)`);
+  io.out("and follow its phases. When the sheets are ready:");
+  io.out(`  paperfolk seal --dry-run --dir ${shown}   (validates only)`);
   io.out(`  paperfolk seal --dir ${shown}`);
   return EXIT.ok;
 }

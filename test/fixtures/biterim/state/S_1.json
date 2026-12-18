@@ -1,0 +1,61 @@
+{
+  "captured_at": "2026-12-18T07:50:00Z",
+  "accounts": [
+    {
+      "id": "lookout-tavern",
+      "dishes": [
+        {
+          "id": "spicy-potatoes",
+          "price": 800
+        },
+        {
+          "id": "potato-salad",
+          "price": 900
+        }
+      ],
+      "published": true
+    },
+    {
+      "id": "nomad-bistro",
+      "team": [
+        {
+          "id": "owner",
+          "role": "owner"
+        },
+        {
+          "id": "floor@bistro",
+          "role": "floor"
+        }
+      ],
+      "sold_out": [
+        "octopus"
+      ]
+    },
+    {
+      "id": "grill-and-bar",
+      "dishes": [
+        {
+          "id": "ribeye",
+          "price": 6300
+        }
+      ],
+      "stock_counts": [
+        {
+          "id": 1,
+          "at": "2026-12-18T07:45:29Z"
+        },
+        {
+          "id": 2,
+          "at": "2026-12-18T07:45:33Z"
+        }
+      ],
+      "team": [
+        {
+          "id": "kitchen@grill",
+          "role": "manager",
+          "pending": true
+        }
+      ]
+    }
+  ]
+}

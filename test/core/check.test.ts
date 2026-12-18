@@ -1,303 +1,301 @@
 import { describe, expect, it } from "vitest";
-import { checkActa, hasField, parseCodeRef, repoDe } from "../../src/core/check.js";
-import type { Ensayo, Ficha } from "../../src/core/schemas.js";
+import { checkReport, hasField, parseCodeRef, repoFor } from "../../src/core/check.js";
+import type { Rehearsal, Sheet } from "../../src/core/schemas.js";
 import {
-  acta,
-  captura,
-  ensayo,
-  ficha,
   input,
   manifest,
   probe,
   problemsOf,
+  rehearsal,
+  report,
+  screenshot,
   seal,
+  sheet,
   withEvidence,
 } from "./base.js";
 
-describe("checkActa · intact record", () => {
+describe("checkReport · intact record", () => {
   it("computes the verdict and the exit code", () => {
-    const result = checkActa(input());
+    const result = checkReport(input());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.exit).toBe(0);
-    expect(result.avisos).toEqual([]);
-    expect(result.fichas[0]?.calculo.veredicto).toBe("entregar");
+    expect(result.notices).toEqual([]);
+    expect(result.sheets[0]?.computed.verdict).toBe("ship");
   });
 
   it("accepts a written verdict that matches and warns about a re-seal", () => {
     const resealed = { ...seal, history: [{ sealed_at: seal.sealed_at, files: manifest }] };
-    const result = checkActa(
-      input({ seal: resealed, acta: acta({}, { veredicto_redactado: "entregar" }) }),
+    const result = checkReport(
+      input({ seal: resealed, report: report({}, { written_verdict: "ship" }) }),
     );
-    expect(result.ok && result.avisos).toEqual(["se volvió a sellar antes del primer snapshot"]);
+    expect(result.ok && result.notices).toEqual(["re-sealed before the first snapshot"]);
   });
 });
 
-describe("checkActa · seal and files", () => {
-  it("requires the seal and the acta", () => {
-    expect(problemsOf(input({ seal: null, acta: null }))).toEqual([
-      "seal.json: falta: ejecuta paperfolk seal antes de abrir el navegador",
-      "acta.json: falta: el Regidor lo escribe al cerrar el ensayo (ver SKILL.md, Fase 4)",
+describe("checkReport · seal and files", () => {
+  it("requires the seal and the report", () => {
+    expect(problemsOf(input({ seal: null, report: null }))).toEqual([
+      "seal.json: missing: run paperfolk seal before opening the browser",
+      "report.json: missing: the stage manager writes it when closing the rehearsal (see SKILL.md, Phase 4)",
     ]);
     expect(problemsOf(input({ seal: null }))).toHaveLength(1);
   });
 
-  it("rejects a malformed seal and an acta that is not valid", () => {
+  it("rejects a malformed seal and a report that is not valid", () => {
     expect(problemsOf(input({ seal: { paperfolk_seal: 2 } })).length).toBeGreaterThan(0);
-    const bad = problemsOf(input({ acta: { version: 1, fichas: [{ id: "F1" }] } }));
-    expect(bad.some((p) => p.startsWith("acta.json → fichas[0].resumen"))).toBe(true);
+    const bad = problemsOf(input({ report: { version: 1, sheets: [{ id: "C1" }] } }));
+    expect(bad.some((p) => p.startsWith("report.json → sheets[0].summary"))).toBe(true);
   });
 
-  it("detects fichas, apuestas or brazo-a changed after sealing", () => {
+  it("detects sheets, bets or arm-a changed after sealing", () => {
     const now = {
-      "ensayo.yaml": manifest["ensayo.yaml"],
-      "fichas/f1.yaml": "c".repeat(64),
-      "brazo-a.md": "d".repeat(64),
+      "rehearsal.yaml": manifest["rehearsal.yaml"],
+      "sheets/c1.yaml": "c".repeat(64),
+      "arm-a.md": "d".repeat(64),
     };
     expect(problemsOf(input({ manifest: now }))).toEqual([
-      "seal.json: fichas/f1.yaml cambió después de sellar: lo sellado ya no es lo ensayado",
-      "seal.json: brazo-a.md apareció después de sellar: lo sellado ya no es lo ensayado",
+      "seal.json: sheets/c1.yaml changed after sealing: what was sealed is no longer what was rehearsed",
+      "seal.json: arm-a.md appeared after sealing: what was sealed is no longer what was rehearsed",
     ]);
     expect(
-      problemsOf(input({ manifest: { "fichas/f1.yaml": manifest["fichas/f1.yaml"] } })),
+      problemsOf(input({ manifest: { "sheets/c1.yaml": manifest["sheets/c1.yaml"] } })),
     ).toEqual([
-      "seal.json: ensayo.yaml desapareció después de sellar: lo sellado ya no es lo ensayado",
+      "seal.json: rehearsal.yaml disappeared after sealing: what was sealed is no longer what was rehearsed",
     ]);
   });
 });
 
-describe("checkActa · promise coverage", () => {
+describe("checkReport · promise coverage", () => {
   it("requires every promise sold, and only those, once", () => {
-    const promesas = [
-      { id: "F1.a", estado: "verificada", evidencias: [captura] },
-      { id: "F1.a", estado: "verificada", evidencias: [captura] },
-      { id: "F1.z", estado: "no_ensayada", motivo: "x" },
+    const promises = [
+      { id: "C1.a", state: "verified", evidence: [screenshot] },
+      { id: "C1.a", state: "verified", evidence: [screenshot] },
+      { id: "C1.z", state: "untested", reason: "x" },
     ];
-    expect(problemsOf(input({ acta: acta({}, { promesas }) }))).toEqual([
-      "acta.json → fichas[F1].promesas[F1.a]: promesa repetida",
-      "acta.json → fichas[F1].promesas[F1.z]: fichas/f1.yaml no declara esta promesa; las promesas se venden en la ficha, antes de sellar",
-      "acta.json → fichas[F1]: falta la promesa F1.b («Avisos»): dale estado verificada, fallida, tras_intervencion o no_ensayada",
+    expect(problemsOf(input({ report: report({}, { promises }) }))).toEqual([
+      "report.json → sheets[C1].promises[C1.a]: duplicate promise",
+      "report.json → sheets[C1].promises[C1.z]: sheets/c1.yaml does not declare this promise; promises are sold in the sheet, before sealing",
+      'report.json → sheets[C1]: missing promise C1.b ("Notifications"): give it the state verified, failed, after_intervention or untested',
     ]);
   });
 
-  it("requires every ficha, and only known ones, once", () => {
-    const f1 = acta().fichas[0];
-    const value = { version: 1, fichas: [f1, f1, { ...f1, id: "F9" }] };
-    const other: Ficha = { ...ficha, id: "F2" };
+  it("requires every sheet, and only known ones, once", () => {
+    const c1 = report().sheets[0];
+    const value = { version: 1, sheets: [c1, c1, { ...c1, id: "C9" }] };
+    const other: Sheet = { ...sheet, id: "C2" };
     const problems = problemsOf(
       input({
-        acta: value,
-        fichas: [
-          { archivo: "fichas/f1.yaml", ficha },
-          { archivo: "fichas/f2.yaml", ficha: other },
+        report: value,
+        sheets: [
+          { file: "sheets/c1.yaml", sheet },
+          { file: "sheets/c2.yaml", sheet: other },
         ],
       }),
     );
     expect(problems).toEqual([
-      "acta.json → fichas[F1]: ficha repetida",
-      "acta.json → fichas[F9]: no hay ninguna ficha con ese id en fichas/",
-      "acta.json → fichas: falta la ficha F2 (fichas/f2.yaml)",
+      "report.json → sheets[C1]: duplicate sheet",
+      "report.json → sheets[C9]: no sheet with that id in sheets/",
+      "report.json → sheets: missing sheet C2 (sheets/c2.yaml)",
     ]);
   });
 });
 
-describe("checkActa · written verdict", () => {
-  it("rejects a soft verdict with the exact reason (BiteRim F3)", () => {
-    const promesas = [
-      { id: "F1.a", estado: "no_ensayada", motivo: "recuentos en el mismo minuto." },
-      { id: "F1.b", estado: "no_ensayada", motivo: "sin canal" },
+describe("checkReport · written verdict", () => {
+  it("rejects a soft verdict with the exact reason (BiteRim C3)", () => {
+    const promises = [
+      { id: "C1.a", state: "untested", reason: "stock counts in the same minute." },
+      { id: "C1.b", state: "untested", reason: "no channel" },
     ];
     expect(
-      problemsOf(
-        input({ acta: acta({}, { promesas, veredicto_redactado: "entregar_con_ayuda" }) }),
-      ),
+      problemsOf(input({ report: report({}, { promises, written_verdict: "ship_with_help" }) })),
     ).toEqual([
-      "acta.json → fichas[F1].veredicto_redactado: dice «entregar_con_ayuda» pero las reglas dan «sin_base_para_decidir»: «Reserva un grupo» (F1.a) no se ensayó: recuentos en el mismo minuto. Corrige los estados o quita veredicto_redactado",
+      'report.json → sheets[C1].written_verdict: says "ship_with_help" but the rules give "insufficient_evidence": "Books a group" (C1.a) was not tested: stock counts in the same minute. Fix the states or remove written_verdict',
     ]);
   });
 
-  it("rejects an over-reaction and explains it with the delivery condition (TableRim F3)", () => {
-    const promesas = [
+  it("rejects an over-reaction and explains it with the delivery condition (TableRim C3)", () => {
+    const promises = [
       {
-        id: "F1.a",
-        estado: "tras_intervencion",
-        intervencion: { tipo: "configuracion_entrega", descripcion: "Rellenar el teléfono." },
-        evidencias: [captura],
+        id: "C1.a",
+        state: "after_intervention",
+        intervention: { type: "delivery_setup", description: "Fill in the phone number." },
+        evidence: [screenshot],
       },
-      { id: "F1.b", estado: "no_ensayada", motivo: "sin canal" },
+      { id: "C1.b", state: "untested", reason: "no channel" },
     ];
     const problems = problemsOf(
-      input({ acta: acta({}, { promesas, veredicto_redactado: "no_entregar" }) }),
+      input({ report: report({}, { promises, written_verdict: "do_not_ship" }) }),
     );
     expect(problems).toEqual([
-      "acta.json → fichas[F1].veredicto_redactado: dice «no_entregar» pero las reglas dan «entregar_con_ayuda»: Rellenar el teléfono. Corrige los estados o quita veredicto_redactado",
+      'report.json → sheets[C1].written_verdict: says "do_not_ship" but the rules give "ship_with_help": Fill in the phone number. Fix the states or remove written_verdict',
     ]);
   });
 
-  it("explains a mismatch with no reason when the computed verdict is a clean delivery", () => {
-    const problems = problemsOf(input({ acta: acta({}, { veredicto_redactado: "no_entregar" }) }));
-    expect(problems[0]).toContain("las reglas dan «entregar». Corrige");
+  it("explains a mismatch with no reason when the computed verdict is a clean ship", () => {
+    const problems = problemsOf(input({ report: report({}, { written_verdict: "do_not_ship" }) }));
+    expect(problems[0]).toContain('the rules give "ship". Fix');
   });
 
-  it("does not compare the written verdict while the ficha has other problems", () => {
-    const promesas = [{ id: "F1.a", estado: "verificada", evidencias: [captura] }];
+  it("does not compare the written verdict while the sheet has other problems", () => {
+    const promises = [{ id: "C1.a", state: "verified", evidence: [screenshot] }];
     const problems = problemsOf(
-      input({ acta: acta({}, { promesas, veredicto_redactado: "no_entregar" }) }),
+      input({ report: report({}, { promises, written_verdict: "do_not_ship" }) }),
     );
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("falta la promesa F1.b");
+    expect(problems[0]).toContain("missing promise C1.b");
   });
 
   it("exits 1 and 3 for intact records that say no or have no basis", () => {
     const fail = [
-      { id: "F1.a", estado: "fallida", bloqueo: "producto", evidencias: [captura] },
-      { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+      { id: "C1.a", state: "failed", blocked_by: "product", evidence: [screenshot] },
+      { id: "C1.b", state: "untested", reason: "x" },
     ];
-    const one = checkActa(input({ acta: acta({}, { promesas: fail }) }));
+    const one = checkReport(input({ report: report({}, { promises: fail }) }));
     expect(one.ok && one.exit).toBe(1);
     const gap = [
-      { id: "F1.a", estado: "no_ensayada", motivo: "x" },
-      { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+      { id: "C1.a", state: "untested", reason: "x" },
+      { id: "C1.b", state: "untested", reason: "x" },
     ];
-    const three = checkActa(input({ acta: acta({}, { promesas: gap }) }));
+    const three = checkReport(input({ report: report({}, { promises: gap }) }));
     expect(three.ok && three.exit).toBe(3);
   });
 });
 
-describe("checkActa · evidence", () => {
+describe("checkReport · evidence", () => {
   it("accepts every kind of evidence that exists", () => {
-    const evidencias = [
-      captura,
-      { tipo: "codigo", ref: "src/app.ts:10-100" },
-      { tipo: "snapshot", tag: "S_1" },
-      { tipo: "snapshot", tag: "S_1", campo: "resumen.mesas" },
-      { tipo: "diff", de: "S_0", a: "S_1" },
-      { tipo: "diff", de: "S_0", a: "S_1", cambio: "cuentas[id=t].mesas" },
+    const evidence = [
+      screenshot,
+      { type: "code", ref: "src/app.ts:10-100" },
+      { type: "snapshot", tag: "S_1" },
+      { type: "snapshot", tag: "S_1", field: "summary.tables" },
+      { type: "diff", from: "S_0", to: "S_1" },
+      { type: "diff", from: "S_0", to: "S_1", change: "accounts[id=t].tables" },
     ];
-    expect(problemsOf(withEvidence(evidencias))).toEqual([]);
+    expect(problemsOf(withEvidence(evidence))).toEqual([]);
   });
 
   it("rejects evidence that cannot be verified, saying how to fix it", () => {
-    const evidencias = [
-      { tipo: "captura", ruta: "capturas/no.png" },
-      { tipo: "codigo", ref: "src/app.ts:101" },
-      { tipo: "codigo", ref: "src/app.ts:20-10" },
-      { tipo: "codigo", ref: "src/missing.ts:1" },
-      { tipo: "snapshot", tag: "S_9" },
-      { tipo: "snapshot", tag: "S_1", campo: "resumen.sillas" },
-      { tipo: "diff", de: "S_1", a: "S_3" },
-      { tipo: "diff", de: "S_0", a: "S_1", cambio: "cuentas[id=otra]" },
-      { tipo: "diff", de: "S_1", a: "S_0" },
-      { tipo: "diff", de: "S_8", a: "S_9" },
-      { tipo: "diff", de: "S_0", a: "S_1", cambio: "captured_at" },
-      { tipo: "diff", de: "S_1", a: "S_2" },
+    const evidence = [
+      { type: "screenshot", path: "screenshots/no.png" },
+      { type: "code", ref: "src/app.ts:101" },
+      { type: "code", ref: "src/app.ts:20-10" },
+      { type: "code", ref: "src/missing.ts:1" },
+      { type: "snapshot", tag: "S_9" },
+      { type: "snapshot", tag: "S_1", field: "summary.chairs" },
+      { type: "diff", from: "S_1", to: "S_3" },
+      { type: "diff", from: "S_0", to: "S_1", change: "accounts[id=other]" },
+      { type: "diff", from: "S_1", to: "S_0" },
+      { type: "diff", from: "S_8", to: "S_9" },
+      { type: "diff", from: "S_0", to: "S_1", change: "captured_at" },
+      { type: "diff", from: "S_1", to: "S_2" },
     ];
-    const at = "acta.json → fichas[F1].promesas[F1.a].evidencias";
-    expect(problemsOf(withEvidence(evidencias))).toEqual([
-      `${at}[0]: la captura capturas/no.png no existe o no es una imagen normal dentro del ensayo`,
-      `${at}[1]: src/app.ts:101 apunta más allá del final de src/app.ts (100 líneas)`,
-      `${at}[2]: el rango de src/app.ts:20-10 va hacia atrás`,
-      `${at}[3]: src/missing.ts no existe en el repositorio`,
-      `${at}[4]: falta snapshots/S_9.json: ejecuta paperfolk snapshot S_9`,
-      `${at}[5]: el snapshot S_1 no contiene «resumen.sillas»`,
-      `${at}[6]: falta snapshots/S_3.json`,
-      `${at}[7]: el diff S_0 → S_1 no tiene ningún cambio en «cuentas[id=otra]»: cambia «cuentas[id=t].mesas[id=1]», «resumen.mesas»`,
-      `${at}[8]: S_1 no es anterior a S_0: un diff va del snapshot previo al siguiente`,
-      `${at}[9]: falta snapshots/S_8.json y snapshots/S_9.json`,
-      `${at}[10]: el diff S_0 → S_1 no tiene ningún cambio en «captured_at»: cambia «cuentas[id=t].mesas[id=1]», «resumen.mesas»`,
-      `${at}[11]: falta snapshots/diff-S_1-S_2.txt: ejecuta paperfolk snapshot S_2 --diff S_1`,
+    const at = "report.json → sheets[C1].promises[C1.a].evidence";
+    expect(problemsOf(withEvidence(evidence))).toEqual([
+      `${at}[0]: screenshot screenshots/no.png does not exist or is not a regular image inside the rehearsal`,
+      `${at}[1]: src/app.ts:101 points past the end of src/app.ts (100 lines)`,
+      `${at}[2]: the range of src/app.ts:20-10 runs backwards`,
+      `${at}[3]: src/missing.ts does not exist in the repository`,
+      `${at}[4]: missing snapshots/S_9.json: run paperfolk snapshot S_9`,
+      `${at}[5]: snapshot S_1 does not contain "summary.chairs"`,
+      `${at}[6]: missing snapshots/S_3.json`,
+      `${at}[7]: the diff S_0 → S_1 has no change in "accounts[id=other]": it changes "accounts[id=t].tables[id=1]", "summary.tables"`,
+      `${at}[8]: S_1 is not earlier than S_0: a diff goes from the earlier snapshot to the later one`,
+      `${at}[9]: missing snapshots/S_8.json and snapshots/S_9.json`,
+      `${at}[10]: the diff S_0 → S_1 has no change in "captured_at": it changes "accounts[id=t].tables[id=1]", "summary.tables"`,
+      `${at}[11]: missing snapshots/diff-S_1-S_2.txt: run paperfolk snapshot S_2 --diff S_1`,
     ]);
   });
 
-  it("needs producto.repo to verify code references", () => {
-    const sinRepo: Ensayo = { ...ensayo, producto: { nombre: "Comanda", revision: "main@1" } };
-    const value = { ...withEvidence([{ tipo: "codigo", ref: "src/app.ts:1" }]), ensayo: sinRepo };
+  it("needs product.repo to verify code references", () => {
+    const noRepo: Rehearsal = { ...rehearsal, product: { name: "Comanda", revision: "main@1" } };
+    const value = { ...withEvidence([{ type: "code", ref: "src/app.ts:1" }]), rehearsal: noRepo };
     expect(problemsOf(value)[0]).toContain(
-      "declara producto.repo (o producto.repos) en ensayo.yaml para comprobar src/app.ts",
+      "declare product.repo (or product.repos) in rehearsal.yaml to check src/app.ts",
     );
   });
 
-  it("resolves a prefixed path against the matching repo of producto.repos", () => {
-    const producto = { nombre: "Winerim", revision: "main@1", repos: { backend: "../be" } };
-    const multi: Ensayo = { ...ensayo, producto };
+  it("resolves a prefixed path against the matching repo of product.repos", () => {
+    const product = { name: "Winerim", revision: "main@1", repos: { backend: "../be" } };
+    const multi: Rehearsal = { ...rehearsal, product };
     const seen: string[] = [];
-    const codeLines = (repo: string, ruta: string) => {
-      seen.push(`${repo}|${ruta}`);
-      return ruta === "src/app.ts" ? 100 : null;
+    const codeLines = (repo: string, path: string) => {
+      seen.push(`${repo}|${path}`);
+      return path === "src/app.ts" ? 100 : null;
     };
     const value = {
       ...withEvidence([
-        { tipo: "codigo", ref: "backend/src/app.ts:10" },
-        { tipo: "codigo", ref: "web/src/app.ts:1" },
-        { tipo: "codigo", ref: "README:1" },
+        { type: "code", ref: "backend/src/app.ts:10" },
+        { type: "code", ref: "web/src/app.ts:1" },
+        { type: "code", ref: "README:1" },
       ]),
-      ensayo: multi,
+      rehearsal: multi,
       probe: { ...probe, codeLines },
     };
-    const at = "acta.json → fichas[F1].promesas[F1.a].evidencias";
+    const at = "report.json → sheets[C1].promises[C1.a].evidence";
     expect(problemsOf(value)).toEqual([
-      `${at}[1]: web/src/app.ts no empieza por un repositorio de producto.repos (backend/…)`,
-      `${at}[2]: README no empieza por un repositorio de producto.repos (backend/…)`,
+      `${at}[1]: web/src/app.ts does not start with a repository of product.repos (backend/…)`,
+      `${at}[2]: README does not start with a repository of product.repos (backend/…)`,
     ]);
     expect(seen).toEqual(["../be|src/app.ts"]);
-    expect(repoDe(multi.producto, "backend/x/y.ts")).toEqual({ repo: "../be", ruta: "x/y.ts" });
+    expect(repoFor(multi.product, "backend/x/y.ts")).toEqual({ repo: "../be", path: "x/y.ts" });
   });
 
   it("rejects a promise outcome without evidence at validation time", () => {
     const problems = problemsOf(withEvidence([]));
-    expect(problems[0]).toContain("hace falta al menos una evidencia");
+    expect(problems[0]).toContain("at least one piece of evidence is required");
   });
 });
 
-describe("checkActa · findings and side sections", () => {
-  const hallazgo = (extra: Record<string, unknown>) => ({
+describe("checkReport · findings and side sections", () => {
+  const finding = (extra: Record<string, unknown>) => ({
     id: "H1",
-    titulo: "Algo",
-    ficha: "F1",
-    area: "producto",
-    gravedad: "friccion",
-    evidencias: [captura],
+    title: "Something",
+    sheet: "C1",
+    area: "product",
+    severity: "friction",
+    evidence: [screenshot],
     ...extra,
   });
 
-  it("accepts findings tied to a promise and side sections tied to fichas", () => {
-    const value = acta({
-      hallazgos: [hallazgo({ promesa: "F1.a" }), hallazgo({ id: "H2" })],
-      descartados: [
-        { titulo: "Cookie", tipo: "artefacto_entorno", motivo: "localhost", ficha: "F1" },
+  it("accepts findings tied to a promise and side sections tied to sheets", () => {
+    const value = report({
+      findings: [finding({ promise: "C1.a" }), finding({ id: "H2" })],
+      dismissed: [
+        { title: "Cookie", type: "environment_artifact", reason: "localhost", sheet: "C1" },
       ],
-      no_ensayado: [{ texto: "Offline", motivo: "sin red" }],
+      untested: [{ text: "Offline", reason: "no network" }],
     });
-    expect(problemsOf(input({ acta: value }))).toEqual([]);
+    expect(problemsOf(input({ report: value }))).toEqual([]);
   });
 
-  it("rejects repeated, unknown or unproven findings and unknown fichas elsewhere", () => {
-    const value = acta({
-      hallazgos: [
-        hallazgo({}),
-        hallazgo({ evidencias: [{ tipo: "captura", ruta: "capturas/no.png" }] }),
-        hallazgo({ id: "H3", ficha: "F9" }),
-        hallazgo({ id: "H4", promesa: "F1.z" }),
+  it("rejects repeated, unknown or unproven findings and unknown sheets elsewhere", () => {
+    const value = report({
+      findings: [
+        finding({}),
+        finding({ evidence: [{ type: "screenshot", path: "screenshots/no.png" }] }),
+        finding({ id: "H3", sheet: "C9" }),
+        finding({ id: "H4", promise: "C1.z" }),
       ],
-      descartados: [{ titulo: "x", tipo: "falso_positivo", motivo: "y", ficha: "F7" }],
-      no_ensayado: [{ texto: "x", motivo: "y", ficha: "F8" }],
+      dismissed: [{ title: "x", type: "false_positive", reason: "y", sheet: "C7" }],
+      untested: [{ text: "x", reason: "y", sheet: "C8" }],
     });
-    expect(problemsOf(input({ acta: value }))).toEqual([
-      "acta.json → hallazgos[H1]: hallazgo repetido",
-      "acta.json → hallazgos[H1].evidencias[0]: la captura capturas/no.png no existe o no es una imagen normal dentro del ensayo",
-      "acta.json → hallazgos[H3]: la ficha F9 no existe",
-      "acta.json → hallazgos[H4]: la ficha F1 no declara la promesa F1.z",
-      "acta.json → descartados[0]: la ficha F7 no existe",
-      "acta.json → no_ensayado[0]: la ficha F8 no existe",
+    expect(problemsOf(input({ report: value }))).toEqual([
+      "report.json → findings[H1]: duplicate finding",
+      "report.json → findings[H1].evidence[0]: screenshot screenshots/no.png does not exist or is not a regular image inside the rehearsal",
+      "report.json → findings[H3]: sheet C9 does not exist",
+      "report.json → findings[H4]: sheet C1 does not declare promise C1.z",
+      "report.json → dismissed[0]: sheet C7 does not exist",
+      "report.json → untested[0]: sheet C8 does not exist",
     ]);
   });
 
   it("rejects a finding without evidence", () => {
     const problems = problemsOf(
-      input({ acta: acta({ hallazgos: [hallazgo({ evidencias: [] })] }) }),
+      input({ report: report({ findings: [finding({ evidence: [] })] }) }),
     );
     expect(problems[0]).toBe(
-      "acta.json → hallazgos[0].evidencias: hace falta al menos una evidencia",
+      "report.json → findings[0].evidence: at least one piece of evidence is required",
     );
   });
 });
@@ -313,6 +311,6 @@ describe("helpers", () => {
     expect(hasField({ a: null }, "a.b")).toBe(false);
     expect(hasField({ a: 1 }, "a.b")).toBe(false);
     expect(hasField({}, "toString")).toBe(false);
-    expect(hasField("mesas: 8", "mesas")).toBe(true);
+    expect(hasField("tables: 8", "tables")).toBe(true);
   });
 });

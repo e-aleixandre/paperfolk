@@ -1,41 +1,41 @@
 import type { CheckInput, EvidenceProbe, SnapshotInfo } from "../../src/core/check.js";
-import { checkActa } from "../../src/core/check.js";
-import type { Ensayo, Ficha } from "../../src/core/schemas.js";
+import { checkReport } from "../../src/core/check.js";
+import type { Rehearsal, Sheet } from "../../src/core/schemas.js";
 
-// Shared, in-memory rehearsal for the judge's tests: one ficha, two
+// Shared, in-memory rehearsal for the judge's tests: one sheet, two
 // snapshots, a sealed manifest and a probe that knows which files exist.
 
-export const ensayo: Ensayo = {
+export const rehearsal: Rehearsal = {
   version: 1,
-  producto: { nombre: "Comanda", revision: "main@1", repo: "repo" },
-  zona_horaria: "Europe/Madrid",
+  product: { name: "Comanda", revision: "main@1", repo: "repo" },
+  timezone: "Europe/Madrid",
   snapshot: {
     command: ["./snapshot.sh"],
     timeout_seconds: 60,
     format: "json",
     read_only: true,
-    read_only_how: "usuario de solo lectura",
+    read_only_how: "read-only user",
     ignore_fields: ["captured_at"],
   },
-  desmontaje: [],
+  teardown: [],
 };
 
-export const ficha: Ficha = {
+export const sheet: Sheet = {
   version: 1,
-  id: "F1",
-  cliente: "Taberna",
-  perfil: "precargada",
-  punto_de_partida: "carta lista",
-  roles: [{ rol: "dueña", dispositivo: "escritorio" }],
-  promesas: [
-    { id: "F1.a", texto: "Reserva un grupo", critica: true },
-    { id: "F1.b", texto: "Avisos", critica: false },
+  id: "C1",
+  customer: "Tavern",
+  profile: "preloaded",
+  starting_point: "menu ready",
+  roles: [{ role: "owner", device: "desktop" }],
+  promises: [
+    { id: "C1.a", text: "Books a group", critical: true },
+    { id: "C1.b", text: "Notifications", critical: false },
   ],
-  dia_1: ["Reserva"],
-  dia_2: [],
+  day_1: ["Book"],
+  day_2: [],
 };
 
-export const manifest = { "ensayo.yaml": "a".repeat(64), "fichas/f1.yaml": "b".repeat(64) };
+export const manifest = { "rehearsal.yaml": "a".repeat(64), "sheets/c1.yaml": "b".repeat(64) };
 export const seal = { paperfolk_seal: 1, sealed_at: "2026-12-18T08:00:00.000Z", files: manifest };
 
 export const snap = (
@@ -52,43 +52,43 @@ export const snap = (
 });
 
 export const snapshots = [
-  snap("S_0", { captured_at: "1", cuentas: [{ id: "t", mesas: [] }], resumen: { mesas: 0 } }),
+  snap("S_0", { captured_at: "1", accounts: [{ id: "t", tables: [] }], summary: { tables: 0 } }),
   snap(
     "S_1",
     {
       captured_at: "2",
-      cuentas: [{ id: "t", mesas: [{ id: 1 }] }],
-      resumen: { mesas: 1 },
+      accounts: [{ id: "t", tables: [{ id: 1 }] }],
+      summary: { tables: 1 },
     },
     { taken_at: "2026-12-18T08:20:00.000Z" },
   ),
-  snap("S_2", { cuentas: [] }, { taken_at: "2026-12-18T08:30:00.000Z" }),
+  snap("S_2", { accounts: [] }, { taken_at: "2026-12-18T08:30:00.000Z" }),
 ];
 
 export const probe: EvidenceProbe = {
-  image: (ruta) => ruta === "capturas/ok.png",
-  codeLines: (repo, ruta) => (repo === "repo" && ruta === "src/app.ts" ? 100 : null),
+  image: (path) => path === "screenshots/ok.png",
+  codeLines: (repo, path) => (repo === "repo" && path === "src/app.ts" ? 100 : null),
   snapshots,
-  diffFile: (de, a) => de === "S_0" && a === "S_1",
+  diffFile: (from, to) => from === "S_0" && to === "S_1",
 };
 
-export const captura = { tipo: "captura", ruta: "capturas/ok.png" };
+export const screenshot = { type: "screenshot", path: "screenshots/ok.png" };
 
-export function acta(
+export function report(
   overrides: Record<string, unknown> = {},
-  fichaOverrides: Record<string, unknown> = {},
+  sheetOverrides: Record<string, unknown> = {},
 ) {
   return {
     version: 1,
-    fichas: [
+    sheets: [
       {
-        id: "F1",
-        resumen: "Bien",
-        promesas: [
-          { id: "F1.a", estado: "verificada", evidencias: [captura] },
-          { id: "F1.b", estado: "no_ensayada", motivo: "sin canal" },
+        id: "C1",
+        summary: "Fine",
+        promises: [
+          { id: "C1.a", state: "verified", evidence: [screenshot] },
+          { id: "C1.b", state: "untested", reason: "no channel" },
         ],
-        ...fichaOverrides,
+        ...sheetOverrides,
       },
     ],
     ...overrides,
@@ -97,29 +97,29 @@ export function acta(
 
 export function input(overrides: Partial<CheckInput> = {}): CheckInput {
   return {
-    ensayo,
-    fichas: [{ archivo: "fichas/f1.yaml", ficha }],
+    rehearsal,
+    sheets: [{ file: "sheets/c1.yaml", sheet }],
     seal,
     manifest,
-    acta: acta(),
+    report: report(),
     probe,
     ...overrides,
   };
 }
 
 export const problemsOf = (value: CheckInput): string[] => {
-  const result = checkActa(value);
-  return result.ok ? [] : result.problemas.map((p) => `${p.donde}: ${p.mensaje}`);
+  const result = checkReport(value);
+  return result.ok ? [] : result.problems.map((p) => `${p.where}: ${p.message}`);
 };
 
-export const withEvidence = (evidencias: unknown[]) =>
+export const withEvidence = (evidence: unknown[]) =>
   input({
-    acta: acta(
+    report: report(
       {},
       {
-        promesas: [
-          { id: "F1.a", estado: "verificada", evidencias },
-          { id: "F1.b", estado: "no_ensayada", motivo: "sin canal" },
+        promises: [
+          { id: "C1.a", state: "verified", evidence },
+          { id: "C1.b", state: "untested", reason: "no channel" },
         ],
       },
     ),

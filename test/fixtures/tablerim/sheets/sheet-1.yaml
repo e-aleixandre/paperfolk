@@ -1,0 +1,24 @@
+version: 1
+id: C1
+customer: Oak Grill
+profile: Empty account · owner on desktop
+starting_point: Signed up through support with no base floor plan; nothing configured.
+roles:
+  - role: owner
+    device: desktop
+    viewport: 1440x900
+promises:
+  - id: C1.floor-plan
+    text: The owner sets up their first floor plan and tables without help.
+    critical: true
+  - id: C1.schedule
+    text: Changing a service's hours keeps the days that already have reservations.
+    critical: true
+  - id: C1.crm
+    text: The CRM lets you record customers, tags and VIP notes.
+    critical: true
+day_1:
+  - "Get the restaurant ready to take reservations this week."
+day_2:
+  - "Push lunch back an hour and cancel a reservation that was called off by phone."
+  - "Mark your regular customer as a VIP."

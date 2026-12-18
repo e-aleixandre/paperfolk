@@ -1,0 +1,49 @@
+# Product map (optional): only to measure how much of the product several
+# rehearsals cover, with
+# `paperfolk coverage --map map.yaml --runs rehearsals/a,rehearsals/b`.
+# One row per business capability that can fail on its own. No clicks, routes
+# or selectors. Arm A drafts it by reading routes, role menus, background jobs
+# and integrations, and the owner corrects it before the first rehearsal.
+#
+# Fields of each capability (all required except the last):
+#   id                  stable; promises cite it with `capability: <id>`
+#   domain              groups rows in coverage.html (onboarding, menu, floor, stock…)
+#   title               the business outcome in one sentence
+#   critical            true if there is no launch without it
+#   testable            false if this environment cannot test it (clock, channel, device…)
+#   untestable_reason   required when testable: false
+#
+# Coverage = testable capabilities attempted at least once with evidence that
+# passes `paperfolk check`. A failure counts as covered, never as passed;
+# untestable capabilities stay out of the percentages.
+version: 1
+product: Comanda
+revision: main@3f2a9c1 # optional: warns if any rehearsal ran on another revision
+
+capabilities:
+  - id: onboarding.empty-account
+    domain: Onboarding and menu
+    title: A new venue signs up and publishes its menu without help.
+    critical: true
+    testable: true
+  - id: menu.allergens
+    domain: Onboarding and menu
+    title: Diners see each dish's allergens on the public menu.
+    critical: true
+    testable: true
+  - id: bookings.group
+    domain: Bookings
+    title: A group of 9 or more requests a table from the public page.
+    critical: true
+    testable: true
+  - id: bookings.notifications
+    domain: Bookings
+    title: Diners get a confirmation and a reminder by WhatsApp.
+    critical: false
+    testable: false
+    untestable_reason: There is no WhatsApp channel in the rehearsal environment.
+  - id: floor.seat-from-mobile
+    domain: Floor
+    title: The waiter seats a booking from their phone.
+    critical: true
+    testable: true

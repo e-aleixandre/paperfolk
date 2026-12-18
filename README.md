@@ -1,173 +1,237 @@
-# Paperfolk
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-horizontal-dark.svg"><img alt="Paperfolk" src="assets/logo-horizontal-light.svg" width="320"></picture>
 
-**Ensayo general de pre-lanzamiento.** Responde, en unos 30 minutos y con los agentes
-que tu equipo ya usa, a una pregunta: **«¿qué pasa si mañana entrego el producto a
-estos clientes?»**. El resultado es un **acta de 1 página** con un veredicto por
-cliente — `entregar`, `entregar con ayuda`, `no entregar` o `sin base para decidir` —
-que separa lo que hay que arreglar en **producto**, **oferta** y **entrega**, y dice
-siempre lo que **no se ensayó**.
+**A pre-launch dress rehearsal for your product, run by the agents you already use.**
 
-Paperfolk son dos piezas:
+Paperfolk answers one question in about 30 minutes: **"what happens if we hand the product
+to these customers tomorrow?"** The result is a **one-page launch report** with a verdict per
+customer — _ship_, _ship with help_, _do not ship_ or _insufficient evidence_ — that sorts
+what needs fixing into **product**, **offer** and **delivery**, and always says what was
+**not tested**.
 
-- **`SKILL.md`**: el protocolo que sigue tu agente (Claude Code, Antigravity/moa,
-  Codex…). Lee el código contra lo vendido, lanza Clientes ciegos en el navegador en
-  dos actos y hace un triaje escéptico de lo que encuentran.
-- **La CLI `paperfolk`**: cinco comandos deterministas que ponen las puertas por las
-  que el agente tiene que pasar, y un sexto, `coverage`, que suma varios ensayos
-  contra un mapa del producto. **Nunca llama a un modelo ni abre un navegador**, y
-  calcula el veredicto en vez de dejar que nadie lo redacte.
+Paperfolk comes in two parts:
 
-## Instalar
+- **`SKILL.md`** — the protocol your agent follows (Claude Code, Antigravity/moa, Codex…). It
+  reads the code against what was sold, sends blind customers through the product in a
+  browser over two acts, and triages what they report with healthy skepticism.
+- **The `paperfolk` CLI** — five deterministic commands that act as gates the agent has to
+  pass through, plus a sixth, `coverage`, that aggregates several rehearsals against a
+  product map. **It never calls a model or opens a browser**, and it computes the verdict
+  instead of letting anyone write it.
 
-Requiere Node.js ≥ 22.18. El repositorio es privado por ahora: necesitas acceso de lectura.
+## Install
+
+Requires Node.js ≥ 22.18. The repository is private for now, so you need read access.
 
 ```bash
-npx --yes github:e-aleixandre/paperfolk#v2 --help      # sin instalar
-# o, desde un clon:
-pnpm install && pnpm build && pnpm link --global       # deja `paperfolk` en el PATH
-paperfolk --version                                    # versión y commit del que se compiló
+npx --yes github:e-aleixandre/paperfolk#v2 --help      # run without installing
+# or, from a clone:
+pnpm install && pnpm build && pnpm link --global       # puts `paperfolk` on your PATH
+paperfolk --version                                    # version and the commit it was built from
 ```
 
-`--version` imprime el commit desde el que se compiló `dist/` (y si `src/` tenía
-cambios sin commit): si no coincide con tu clon, vuelve a ejecutar `pnpm build`.
+`--version` (or `-v`) prints the commit `dist/` was built from, and whether `src/` had
+uncommitted changes. If it doesn't match your clone, run `pnpm build` again.
 
-## Empezar
+## Quick start
 
 ```bash
-paperfolk init                      # crea paperfolk-rehearsal/ con SKILL.md y plantillas
+paperfolk init                      # creates paperfolk-rehearsal/ with SKILL.md and templates
 cd paperfolk-rehearsal
-paperfolk seal --dry-run            # valida ensayo.yaml y fichas/*.yaml sin sellar
+paperfolk seal --dry-run            # validates rehearsal.yaml and sheets/*.yaml without sealing
 ```
 
-Todos los comandos trabajan en la carpeta actual; desde fuera, añade `--dir`:
-`paperfolk init --out ensayos/lanzamiento` y luego
-`paperfolk seal --dir ensayos/lanzamiento`, `paperfolk check --dir ensayos/lanzamiento`…
+Every command works on the current folder; from anywhere else, pass `--dir`:
+`paperfolk init --out rehearsals/launch`, then `paperfolk seal --dir rehearsals/launch`,
+`paperfolk check --dir rehearsals/launch`, and so on.
 
-Y pide a tu agente: **«Lee `SKILL.md` y haz el ensayo de pre-lanzamiento de este
-producto»**. El Skill te pedirá las fichas de tus clientes, sellará, levantará el
-entorno local y te devolverá `acta.html`. Añade `paperfolk-rehearsal/` a tu
-`.gitignore`: el expediente es privado.
+Then ask your agent: **"Read `SKILL.md` and run the pre-launch rehearsal for this product."**
+The skill asks for your customer sheets, seals them, brings up a local environment and
+hands you `report.html`. Add `paperfolk-rehearsal/` to your `.gitignore`: the rehearsal
+record is private.
 
-## Los comandos
+## Commands
 
-| Comando                                                                               | Qué hace                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `paperfolk init [--out <dir>] [--force] [--map]`                                      | Crea la carpeta del ensayo (por defecto `paperfolk-rehearsal/`): `ensayo.yaml`, `fichas/ficha-1.yaml`, `snapshot.example.sh`, `apuestas.md` y `SKILL.md` (con `--map`, también `mapa.yaml`). No escribe en una carpeta con contenido salvo con `--force`, y entonces solo reescribe sus plantillas (sin seguir enlaces simbólicos).                                                                                                 |
-| `paperfolk seal [--dir <dir>] [--force] [--dry-run]`                                  | Valida `ensayo.yaml` y todas las `fichas/*.yaml` y guarda en `seal.json` el SHA-256 de esos archivos, de `apuestas.md` y de `brazo-a.md` (los dos son opcionales). Si algo cambió desde el último sello, falla y lo lista; `--force` vuelve a sellar y guarda el sello anterior en `history`. `--dry-run` hace todas las validaciones sin escribir nada. Avisa si `apuestas.md` sigue con marcadores `<…>` de plantilla y si un checkout de `producto.repo(s)` no es git, está sucio o no está en `revision`. |
-| `paperfolk snapshot <tag> [--dir <dir>] [--diff <tag-previo>] [--after-intervention]` | Ejecuta el lector de solo lectura de `ensayo.yaml` (`snapshot.command`, sin shell, con la etiqueta como último argumento y tope de tiempo) y guarda `snapshots/<tag>.json` (exige haber sellado antes). Con `--diff`, escribe `snapshots/diff-<previo>-<tag>.json` y `.txt`: altas, bajas y cambios emparejando colecciones por `id` e ignorando `ignore_fields` (si `<tag>` ya existe, solo recalcula el diff). `--after-intervention` marca el corte `TRAS_INTERVENCION`. Las etiquetas no llevan `-`. |
-| `paperfolk check [--dir <dir>] [--json]`                                              | El juez. Valida `acta.json`, comprueba que lo sellado no ha cambiado, que cada promesa de cada ficha tiene estado y evidencia, que cada evidencia existe (imagen en `capturas/`, snapshot, diff recalculado desde los snapshots —con su `cambio` presente en él— o `archivo:línea` en `producto.repo`/`repos`), que una promesa `muta_estado` verificada cita un diff cuyo `cambio` cambió de verdad o un snapshot cuyo `campo` difiere del primero, que los snapshots citados los leyó el mismo lector (`reader_sha256`), que los hallazgos bloqueantes cuadran con el estado de su promesa, que ningún snapshot es anterior al sello y que toda intervención queda marcada, y **calcula el veredicto** por cliente. Si `acta.json` trae un `veredicto_redactado` distinto, lo rechaza y explica por qué.                                    |
-| `paperfolk report [--dir <dir>] [--out <file>]`                                       | Repite `check` y, solo si pasa, genera `acta.html`: una página autocontenida (sin red, sin JavaScript), legible en escritorio y en móvil. Arriba, «Qué arreglar primero» (hasta 5 puntos, de más a menos grave); las fricciones y lo descartado quedan plegados en `<details>`.                                                                                                                                                                                                                                                        |
-| `paperfolk coverage --map <mapa.yaml> --runs <dir1,dir2,…> [--out <file>] [--json]`   | Repite `check` en cada ensayo (rechaza cualquiera que no pase o que cite una `capacidad` que no está en el mapa) y suma sus promesas por capacidad: `verificada`, `fallida`, `parcial`, `tras_intervencion`, `sin_ensayar` o `no_ensayable`. Imprime % cubiertas, % verificadas, % fallidas y los huecos, y escribe `mapa.html` (junto a `mapa.yaml` si no hay `--out`). Un fallo cuenta como cubierto, nunca como aprobado. |
+| Command | What it does |
+| --- | --- |
+| `paperfolk init [--out <dir>] [--force] [--map]` | Creates the rehearsal folder (default `paperfolk-rehearsal/`) with `rehearsal.yaml`, `sheets/sheet-1.yaml`, `snapshot.example.sh`, `bets.md` and `SKILL.md` (plus `map.yaml` with `--map`). Refuses to write into a non-empty folder unless you pass `--force`, and even then only rewrites its own templates (never following symlinks). |
+| `paperfolk seal [--dir <dir>] [--force] [--dry-run]` | Validates `rehearsal.yaml` and every `sheets/*.yaml`, then records in `seal.json` the SHA-256 of those files and of `bets.md` and `arm-a.md` (both optional). If anything changed since the last seal, it fails and lists the changes; `--force` reseals and keeps the previous seal in `history`. `--dry-run` runs every check without writing anything. Warns if `bets.md` still has `<…>` template placeholders, and if a `product.repo(s)` checkout isn't a git repo, is dirty, or isn't at `revision`. |
+| `paperfolk snapshot <tag> [--dir <dir>] [--diff <previous-tag>] [--after-intervention]` | Runs the read-only state reader from `rehearsal.yaml` (`snapshot.command`, no shell, tag as the last argument, with a timeout) and saves `snapshots/<tag>.json`. Requires a seal. With `--diff`, it also writes `snapshots/diff-<previous>-<tag>.json` and `.txt`: additions, removals and changes, matching collection items by `id` and ignoring `ignore_fields` (if `<tag>` already exists, it only recomputes the diff). `--after-intervention` stamps the snapshot with the `AFTER_INTERVENTION` marker. Tags can't contain `-`. |
+| `paperfolk check [--dir <dir>] [--json]` | The judge. Validates `report.json` and checks that nothing sealed has changed; that every promise on every sheet has a state and evidence; that every piece of evidence exists (an image under `screenshots/`, a snapshot, a diff recomputed from its snapshots — with its `change` present in it — or a `file:line` in `product.repo`/`repos`); that a verified `mutates_state` promise cites a diff whose `change` really changed, or a snapshot whose `field` differs from the first one; that all cited snapshots were taken by the same reader (`reader_sha256`); that blocker findings match their promise's state; that no snapshot predates the seal; and that every intervention is marked. Then it **computes the verdict** per customer. If `report.json` carries a `written_verdict` that disagrees, it rejects it and explains why. |
+| `paperfolk report [--dir <dir>] [--out <file>]` | Runs `check` again and, only if it passes, renders `report.html`: a self-contained page (no network, no JavaScript) that reads well on desktop and mobile. At the top, "Fix first" lists up to five items, most severe first; friction and dismissed findings are collapsed under `<details>`. |
+| `paperfolk coverage --map <map.yaml> --runs <dir1,dir2,…> [--out <file>] [--json]` | Runs `check` on each rehearsal (rejecting any that fails or cites a `capability` missing from the map) and aggregates their promises per capability: `verified`, `after_intervention`, `partial`, `failed`, `untested` or `not_testable`. Prints % covered, % verified, % failed and the gaps, and writes `coverage.html` (next to `map.yaml` unless you pass `--out`). A failure counts as covered, never as passed. |
 
-### Códigos de salida
+### Exit codes
 
-| Código | Significado                                                                                                   |
-| ------ | ------------------------------------------------------------------------------------------------------------- |
-| `0`    | Todos los clientes se pueden entregar (con o sin ayuda). `report` también sale con `0` cuando genera el acta. |
-| `1`    | Al menos un cliente es `no_entregar`.                                                                         |
-| `3`    | Ninguno es `no_entregar`, pero al menos uno es `sin_base_para_decidir`.                                       |
-| `2`    | Error de configuración, de validación o de integridad: no se ha decidido nada.                                |
+| Code | Meaning |
+| --- | --- |
+| `0` | Every customer can be shipped to (with or without help). `report` also exits `0` once it has written the report. |
+| `1` | At least one customer is `do_not_ship`. |
+| `3` | No customer is `do_not_ship`, but at least one is `insufficient_evidence`. |
+| `2` | Configuration, validation or integrity error: nothing was decided. |
 
-### Cómo se calcula el veredicto
+### How the verdict is computed
 
-Por ficha, sobre sus promesas **críticas**, en este orden:
+Per sheet, over its **critical** promises, in this order:
 
-1. Alguna `fallida` por `producto` u `oferta`, o que solo funcionó tras un `rescate` → **`no_entregar`**.
-2. Alguna `no_ensayada`, o `fallida` por `entrega` sin remedio probado → **`sin_base_para_decidir`**.
-3. Alguna resuelta con `configuracion_entrega` probada, o `condiciones_entrega` → **`entregar_con_ayuda`**.
-4. Todas `verificada` → **`entregar`** (en lo ensayado; el acta muestra siempre el bloque «No ensayado»).
+1. Any promise `failed` because of `product` or `offer`, or one that only worked after a
+   `rescue` → **`do_not_ship`**.
+2. Any `untested`, or `failed` because of `delivery` with no tested remedy →
+   **`insufficient_evidence`**.
+3. Any resolved by a tested `delivery_setup`, or any `delivery_conditions` →
+   **`ship_with_help`**.
+4. All `verified` → **`ship`** (for what was tested; the report always shows its
+   "Not tested" section).
 
-Las promesas no críticas no bloquean ni quitan base, aunque tengan un hallazgo
-bloqueante (si eso impediría la entrega, la promesa debía ser crítica en la ficha);
-una `configuracion_entrega` en cualquier promesa sí añade su condición. Los artefactos del entorno y los falsos
-positivos van en `descartados` y nunca cambian el veredicto. El formato completo de `acta.json` está en `SKILL.md`.
+Non-critical promises never block or make the evidence insufficient, even with a blocker
+finding (if that would really prevent shipping, the promise should have been critical on
+the sheet). A `delivery_setup` on any promise, critical or not, still adds its condition.
+Environment artifacts and false positives go under `dismissed` and never change the verdict.
+The full `report.json` format is documented in `SKILL.md`.
 
-## Esquema de `ensayo.yaml` y de cada ficha
+## Schemas
 
-Las claves desconocidas son un error (casi siempre, una errata). Compruébalo con
+Unknown keys are an error (almost always a typo). Check your files with
 `paperfolk seal --dry-run`.
 
-**`ensayo.yaml`**
+### `rehearsal.yaml`
 
-| Clave | Obligatoria | Qué es |
+| Key | Required | Description |
 | --- | --- | --- |
-| `version` | sí | `1` |
-| `producto.nombre`, `producto.revision` | sí | Cómo lo llama el cliente y el commit exacto ensayado (`main@3f2a9c1`; con varios repos, `backend@ab12cd3 web@ef45678`). |
-| `producto.url` | no | El entorno desechable (local o demo remota), nunca producción. |
-| `producto.repo` | no | Checkout local donde `check` comprueba cada `archivo:línea`. Mejor un árbol limpio en `revision` (`git worktree add`); con una exportación (`git archive`) el acta avisa de que no puede comprobar el commit. |
-| `producto.repos` | no | En lugar de `repo`, para varios repositorios: `{ backend: ../api, web: ../web }`. El código se cita con el nombre delante: `backend/src/x.php:12`. |
-| `zona_horaria`, `responsable` | sí / no | |
-| `snapshot.command` | sí | Programa y argumentos del lector (sin shell); recibe la etiqueta como último argumento. |
-| `snapshot.read_only`, `snapshot.read_only_how` | sí | `true` y cómo se garantiza. |
-| `snapshot.format`, `snapshot.timeout_seconds` | no | `json` (por defecto) o `text`; 60 s. |
-| `snapshot.ignore_fields` | no | Campos volátiles que el diff ignora (`[captured_at]`). |
-| `snapshot.label_field` | no | Campo que el diff muestra junto al id: `wines[id=7] (Alcorta Crianza).soldout`. |
-| `desmontaje` | no | Lo que el agente retira al terminar. |
+| `version` | yes | `1` |
+| `product.name`, `product.revision` | yes | What the customer calls the product, and the exact commit under test (`main@3f2a9c1`; with several repos, `backend@ab12cd3 web@ef45678`). |
+| `product.url` | no | The disposable environment (local or a remote demo), never production. |
+| `product.repo` | no | Local checkout where `check` verifies every `file:line`. Ideally a clean tree at `revision` (`git worktree add`); with an export (`git archive`), the report warns that the commit can't be verified. |
+| `product.repos` | no | Instead of `repo`, for products spanning several repositories: `{ backend: ../api, web: ../web }`. Code is cited with the repo name first: `backend/src/x.php:12`. |
+| `timezone`, `owner` | yes / no | `owner` is whoever decides the launch with the report in hand. |
+| `snapshot.command` | yes | Reader program and its arguments (no shell); it receives the tag as its last argument. |
+| `snapshot.read_only`, `snapshot.read_only_how` | yes | `true`, and how read-only access is guaranteed. |
+| `snapshot.format`, `snapshot.timeout_seconds` | no | `json` (default) or `text`; 60 s by default. |
+| `snapshot.ignore_fields` | no | Volatile fields the diff ignores (`[captured_at]`). |
+| `snapshot.label_field` | no | Field the diff shows next to the id: `wines[id=7] (Napa Cabernet).soldout`. |
+| `teardown` | no | What the agent removes when it's done. |
 
-**`fichas/*.yaml`**
+### `sheets/*.yaml`
 
-| Clave | Obligatoria | Qué es |
+| Key | Required | Description |
 | --- | --- | --- |
-| `version`, `id`, `cliente`, `perfil`, `punto_de_partida` | sí | |
-| `roles[]` | sí (≥1) | `rol`, `dispositivo` y `viewport` opcional (`390x844`). `dispositivo` es una lista cerrada: **`escritorio` \| `tableta` \| `móvil`** (un portátil es `escritorio`). Una persona con dos aparatos son dos roles. |
-| `promesas[]` | sí (≥1) | `id`, `texto`, `critica`; opcionales `depende_de`, `muta_estado: true` (escribe datos: para verificarla, `check` exige un diff con `cambio` o un snapshot cuyo `campo` difiera del primero, o un `sin_lector` que lo explique) y `capacidad` (id de `mapa.yaml`). |
-| `dia_1` | sí (≥1) | Encargos del Día 1 en lenguaje de negocio. |
-| `dia_2` | no | Encargos del Día 2; vacío en el modo feature (un solo acto). |
+| `version`, `id`, `customer`, `profile`, `starting_point` | yes | |
+| `roles[]` | yes (≥1) | `role`, `device` and an optional `viewport` (`390x844`). `device` is a closed list: **`desktop` \| `tablet` \| `mobile`** (a laptop is `desktop`). One person with two devices is two roles. |
+| `promises[]` | yes (≥1) | `id`, `text`, `critical`; optionally `depends_on`, `mutates_state: true` and `capability` (an id from `map.yaml`). A `mutates_state` promise writes data: to verify it, `check` requires a diff with a `change`, a snapshot whose `field` differs from the first one, or a `no_reader` explaining why neither is possible. |
+| `day_1` | yes (≥1) | Day 1 tasks, in business language. |
+| `day_2` | no | Day 2 tasks; empty in feature mode (a single act). |
 
-`apuestas.md` y `brazo-a.md` son opcionales; si existen, se sellan.
+`bets.md` and `arm-a.md` are optional; when present, they are sealed too.
 
-## Tres escalas con el mismo núcleo
+### `map.yaml`
 
-- **Una feature** (1–2 fichas, un acto, ~10 min): promesas sacadas de los criterios
-  de aceptación; el Brazo A lee solo el diff de la rama.
-- **Un lanzamiento** (3–5 clientes, dos actos, ~30 min): el caso por defecto.
-- **El producto entero**: `mapa.yaml` (plantilla con `paperfolk init --map`) lista
-  las capacidades del producto; cada ensayo es una carpeta normal cuyas promesas
-  citan su `capacidad`, y `paperfolk coverage` los suma en `mapa.html`:
-
-```bash
-paperfolk coverage --map mapa.yaml --runs ensayos/alta,ensayos/sala,ensayos/stock
+```yaml
+version: 1
+product: Comanda
+revision: main@3f2a9c1            # optional: warns if a rehearsal ran another revision
+capabilities:
+  - id: onboarding.empty-account
+    domain: Onboarding and menu
+    title: A new restaurant signs up and publishes its menu without help.
+    critical: true
+    testable: true
+  - id: notifications.whatsapp
+    domain: Notifications
+    title: Guests get a WhatsApp reminder the day before.
+    critical: false
+    testable: false
+    untestable_reason: No messaging channel in the local environment.
 ```
 
-## La carpeta de un ensayo
+`untestable_reason` is required with `testable: false`, and only allowed then. Untestable
+capabilities are left out of the percentages.
+
+### `report.json`
+
+Written by the agent at the end of the rehearsal and judged by `check`: one entry per sheet
+(`summary`, `promises` with their `state` and `evidence`, `delivery_conditions`, `fix`, an
+optional `written_verdict`), plus `findings`, `dismissed` and `untested`. `SKILL.md` has the
+full reference and an example.
+
+## Three scales, one core
+
+- **A single feature** (1–2 sheets, one act, ~10 min): promises come from the acceptance
+  criteria, and Arm A reads only the branch diff.
+- **A pre-launch rehearsal** (3–5 customers, two acts, ~30 min): the default.
+- **Full-product coverage**: `map.yaml` (template via `paperfolk init --map`) lists the
+  product's capabilities; each rehearsal is a regular folder whose promises cite their
+  `capability`, and `paperfolk coverage` aggregates them into `coverage.html`:
+
+```bash
+paperfolk coverage --map map.yaml --runs rehearsals/onboarding,rehearsals/floor,rehearsals/stock
+```
+
+## The rehearsal folder
 
 ```text
 paperfolk-rehearsal/
-  ensayo.yaml            producto, commit, repo local, lector de estado, desmontaje
-  fichas/*.yaml          un cliente por ficha: promesas vendidas, roles, Día 1 y Día 2
-  apuestas.md            lo que el responsable cree que pasará (opcional, sellado)
-  brazo-a.md             la pasada de código del agente (opcional, sellada)
-  seal.json              huellas SHA-256 y su historial
-  snapshot.sh            tu lector de estado (copia de snapshot.example.sh)
-  snapshots/             S_0, S_1, S_1b, S_2… y sus diffs
-  diarios/               los diarios de los Clientes ciegos (copiados de su caja)
-  capturas/              sus capturas (las únicas que check acepta como evidencia)
-  acta.json              el cierre del Regidor
-  acta.html              el acta de 1 página
+  rehearsal.yaml         product, commit, local repo, state reader, teardown
+  sheets/*.yaml          one customer per sheet: promises sold, roles, Day 1 and Day 2
+  bets.md                what the owner expects to happen (optional, sealed)
+  arm-a.md               the agent's code pass (optional, sealed)
+  seal.json              SHA-256 fingerprints and their history
+  snapshot.sh            your state reader (a copy of snapshot.example.sh)
+  snapshots/             S_0, S_1, S_1b, S_2… and their diffs
+  diaries/               the blind customers' diaries (copied from their boxes)
+  screenshots/           their screenshots (the only ones check accepts as evidence)
+  report.json            the stage manager's closing record
+  report.html            the one-page launch report
 ```
 
-El sello y los snapshots detectan que algo cambió por descuido; no son una firma y
-no impiden que alguien falsifique los archivos a propósito. `snapshot.sh` no se
-sella, pero cada snapshot guarda la huella (`reader_sha256`) de los argumentos de
-`snapshot.command` que son archivos de la carpeta del ensayo: `check` rechaza un
-acta que cite snapshots leídos con lectores distintos. Un lector fuera de la
-carpeta, o un módulo que importe, no entra en la huella.
+For full-product coverage, `map.yaml` can live wherever you like; `coverage.html` is written
+next to it.
 
-## Qué no hace
+The seal and the snapshots catch accidental changes; they are not a signature and won't stop
+anyone from forging the files on purpose. `snapshot.sh` isn't sealed, but each snapshot
+records the fingerprint (`reader_sha256`) of every `snapshot.command` argument that is a file
+inside the rehearsal folder, and `check` rejects a report that cites snapshots taken by
+different readers. A reader outside the folder, or a module it imports, isn't fingerprinted.
 
-No conduce navegadores, no interpreta tu base de datos, no elige modelos, no ejecuta
-SQL ni levanta tu entorno, y no predice cómo se comportarán personas reales: muestra
-lo que pasó con estos clientes en este entorno, con pruebas.
+## Environments
 
-## Desarrollo
+- **Local** (default): the agent brings up a disposable environment with all its processes
+  (API, web, workers, queues, cron), gives each account its own origin (`c1.lvh.me`,
+  `c2.lvh.me`…) so sessions don't collide, and tears everything down at the end.
+- **Remote** (a customer demo or staging that's already running): the agent neither starts
+  nor stops it, asks before writing to it, isolates each sheet in its own browser profile,
+  and only removes what it created (accounts, test data, sessions).
+- **Multi-repo products**: use `product.repos` instead of `product.repo` and cite code as
+  `backend/…`, `web/…`.
+- **One shared account**: sheets stop being independent, so blind customers run one after
+  another, with a snapshot between each (`S_0`, `S_1C1`, `S_1C2`…).
+
+`SKILL.md` covers each of these in detail.
+
+## What Paperfolk doesn't do
+
+It doesn't drive browsers, interpret your database, pick models, run SQL or bring up your
+environment, and it doesn't predict how real people will behave. It shows what happened with
+these customers in this environment, with evidence.
+
+## Using it from your agent
+
+- **Claude Code**: install the skill at `.claude/skills/paperfolk-rehearse/SKILL.md` in your
+  repo (or in `~/.claude/skills/`). Arm A and each blind customer run as subagents, each with
+  its own Playwright browser and no repo or terminal tools.
+- **Antigravity / moa**: put `SKILL.md` in the project's skills folder or link it from
+  `AGENTS.md`. Blind customers are async subagents with a browser and an empty working
+  directory outside the repo.
+- **Codex**: add to the repo's `AGENTS.md`: _"For a pre-launch rehearsal, follow
+  `paperfolk-rehearsal/SKILL.md`."_ Each blind customer is a separate session started in an
+  empty directory outside the repo.
+
+## Development
 
 ```bash
 pnpm install
-pnpm check            # biome + tsc --noEmit + vitest (incluye E2E sobre dist/cli.js)
-pnpm test:coverage    # 100 % obligatorio en src/core/
+pnpm check            # biome + tsc --noEmit + vitest (including E2E against dist/cli.js)
+pnpm test:coverage    # 100 % required in src/core/
 ```
 
-`src/core/` es puro (esquemas Zod, juez, diff, render del acta) y está cubierto al
-100 %; `src/commands/` hace la E/S y se prueba de punta a punta contra el binario
-compilado con dos expedientes sintéticos inspirados en ensayos reales
-(`test/fixtures/`).
+`src/core/` is pure (Zod schemas, the judge, the diff, report rendering) and fully covered;
+`src/commands/` does the I/O and is tested end to end against the compiled binary, using two
+synthetic rehearsal records modeled on real rehearsals (`test/fixtures/`).

@@ -1,0 +1,23 @@
+version: 1
+id: C1
+customer: The Lookout Tavern
+profile: Empty account · owner on desktop and mobile
+starting_point: Freshly created account, no menu.
+roles:
+  - role: owner
+    device: desktop
+  - role: owner
+    device: mobile
+promises:
+  - id: C1.menu
+    text: The owner builds and publishes their menu on day one.
+    critical: true
+  - id: C1.mobile-prices
+    text: Changes prices from mobile and the QR shows them.
+    critical: true
+  - id: C1.pdf
+    text: Uploads their menu or delivery note as a PDF and it is read automatically.
+    critical: false
+day_1:
+  - "Build your menu and publish it for the table QR codes."
+  - "Raise two prices from your phone."

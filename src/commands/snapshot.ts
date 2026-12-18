@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { diffAsText, diffSnapshots, resumenCambios } from "../core/diff.js";
+import { diffAsText, diffSnapshots, summarizeChanges } from "../core/diff.js";
 import { formatProblem, parseWith } from "../core/issues.js";
 import {
-  type Ensayo,
+  type Rehearsal,
   type SnapshotFile,
   SnapshotFileSchema,
   SnapshotTagSchema,
@@ -19,10 +19,10 @@ import {
   writeAtomic,
 } from "../fsx.js";
 import { EXIT, type Io } from "../io.js";
-import { loadEnsayo, loadJson } from "../load.js";
+import { loadJson, loadRehearsalConfig } from "../load.js";
 
 // paperfolk snapshot <tag>: runs the read-only state reader declared in
-// ensayo.yaml (argv, never a shell string), stores its output under
+// rehearsal.yaml (argv, never a shell string), stores its output under
 // snapshots/<tag>.json and, with --diff, a deterministic diff against an
 // earlier snapshot. The reader gets the tag as its last argument. When the
 // snapshot already exists, --diff only recomputes the diff.
@@ -39,7 +39,7 @@ const MAX_STDERR = 64 * 1024;
 
 function tagOf(value: string, label: string): string {
   const parsed = parseWith(SnapshotTagSchema, value, label);
-  if (!parsed.ok) throw new UsageError(parsed.problemas.map(formatProblem));
+  if (!parsed.ok) throw new UsageError(parsed.problems.map(formatProblem));
   return parsed.value;
 }
 
@@ -68,15 +68,16 @@ function runReader(command: ReadonlyArray<string>, tag: string, dir: string, sec
         // The group is already gone.
       }
     };
-    const onSignal = () => kill("paperfolk se interrumpió");
+    const onSignal = () => kill("paperfolk was interrupted");
     process.once("SIGINT", onSignal).once("SIGTERM", onSignal);
     const timer = setTimeout(
-      () => kill(`la lectura superó ${seconds} s y se ha cortado`),
+      () => kill(`the state reader timed out after ${seconds} s and was stopped`),
       seconds * 1000,
     );
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_STDOUT) kill(`la lectura devolvió más de ${MAX_STDOUT / 1024 / 1024} MB`);
+      if (size > MAX_STDOUT)
+        kill(`the state reader printed more than ${MAX_STDOUT / 1024 / 1024} MB`);
       else out.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => {
@@ -88,7 +89,7 @@ function runReader(command: ReadonlyArray<string>, tag: string, dir: string, sec
     };
     child.on("error", (error) => {
       finish();
-      fail(new UsageError([`no se puede ejecutar ${program} (${codeOf(error)})`]));
+      fail(new UsageError([`cannot run ${program} (${codeOf(error)})`]));
     });
     child.on("close", (code) => {
       finish();
@@ -97,27 +98,31 @@ function runReader(command: ReadonlyArray<string>, tag: string, dir: string, sec
   });
 }
 
-async function capture(ensayo: Ensayo, tag: string, dir: string): Promise<unknown> {
-  const { command, timeout_seconds, format } = ensayo.snapshot;
+async function capture(rehearsal: Rehearsal, tag: string, dir: string): Promise<unknown> {
+  const { command, timeout_seconds, format } = rehearsal.snapshot;
   const result = await runReader(command, tag, dir, timeout_seconds);
   const tail = result.stderr.trim().split("\n").slice(-5);
   if (result.stop !== null) throw new UsageError([result.stop]);
   if (result.code !== 0) {
-    throw new UsageError([`la lectura terminó con código ${result.code ?? "?"}`, ...tail]);
+    throw new UsageError([`the state reader exited with code ${result.code ?? "?"}`, ...tail]);
   }
-  if (result.stdout.trim() === "") throw new UsageError(["la lectura no devolvió nada", ...tail]);
+  if (result.stdout.trim() === "")
+    throw new UsageError(["the state reader printed nothing", ...tail]);
   if (format === "text") return result.stdout;
   try {
     return JSON.parse(result.stdout);
   } catch {
-    throw new UsageError(["la lectura no devolvió JSON válido (snapshot.format: json)", ...tail]);
+    throw new UsageError([
+      "the state reader did not print valid JSON (snapshot.format: json)",
+      ...tail,
+    ]);
   }
 }
 
-/** SHA-256 of every reader argument that is a file of the rehearsal (snapshot.sh, lector.mjs…). */
-async function readerHashes(ensayo: Ensayo, dir: string): Promise<Record<string, string>> {
+/** SHA-256 of every reader argument that is a file of the rehearsal (snapshot.sh, reader.mjs…). */
+async function readerHashes(rehearsal: Rehearsal, dir: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  for (const part of ensayo.snapshot.command) {
+  for (const part of rehearsal.snapshot.command) {
     const rel = relative(dir, resolve(dir, part));
     if (rel !== "" && !rel.startsWith("..") && isRegularInside(dir, rel)) {
       const raw = await readInside(dir, rel);
@@ -131,39 +136,44 @@ async function readSnapshot(dir: string, tag: string): Promise<SnapshotFile | nu
   const raw = await loadJson(dir, `snapshots/${tag}.json`);
   if (raw === null) return null;
   const parsed = parseWith(SnapshotFileSchema, raw, `snapshots/${tag}.json`);
-  if (!parsed.ok) throw new UsageError(parsed.problemas.map(formatProblem));
+  if (!parsed.ok) throw new UsageError(parsed.problems.map(formatProblem));
   return parsed.value;
 }
 
-async function writeDiff(dir: string, prev: SnapshotFile, next: SnapshotFile, ensayo: Ensayo) {
-  const { ignore_fields, label_field } = ensayo.snapshot;
-  const cambios = diffSnapshots(prev.data, next.data, ignore_fields, label_field);
+async function writeDiff(
+  dir: string,
+  prev: SnapshotFile,
+  next: SnapshotFile,
+  rehearsal: Rehearsal,
+) {
+  const { ignore_fields, label_field } = rehearsal.snapshot;
+  const changes = diffSnapshots(prev.data, next.data, ignore_fields, label_field);
   const base = join(dir, "snapshots", `diff-${prev.tag}-${next.tag}`);
-  const resumen = resumenCambios(cambios);
+  const summary = summarizeChanges(changes);
   const diff = {
     paperfolk_diff: 1,
-    de: prev.tag,
-    a: next.tag,
+    from: prev.tag,
+    to: next.tag,
     after_intervention: next.after_intervention,
-    resumen,
-    cambios,
+    summary,
+    changes,
   };
   await writeAtomic(`${base}.json`, `${JSON.stringify(diff, null, 2)}\n`);
-  await writeAtomic(`${base}.txt`, diffAsText(prev.tag, next.tag, cambios));
-  return `snapshots/diff-${prev.tag}-${next.tag}.json (+ .txt) · ${resumen}`;
+  await writeAtomic(`${base}.txt`, diffAsText(prev.tag, next.tag, changes));
+  return `snapshots/diff-${prev.tag}-${next.tag}.json (+ .txt) · ${summary}`;
 }
 
-async function take(args: SnapshotArgs, tag: string, ensayo: Ensayo): Promise<SnapshotFile> {
-  const data = await capture(ensayo, tag, args.dir);
+async function take(args: SnapshotArgs, tag: string, rehearsal: Rehearsal): Promise<SnapshotFile> {
+  const data = await capture(rehearsal, tag, args.dir);
   return {
     paperfolk_snapshot: 1,
     tag,
     taken_at: new Date().toISOString(),
     after_intervention: args.afterIntervention,
-    marker: args.afterIntervention ? "TRAS_INTERVENCION" : null,
-    command: [...ensayo.snapshot.command],
-    format: ensayo.snapshot.format,
-    reader_sha256: await readerHashes(ensayo, args.dir),
+    marker: args.afterIntervention ? "AFTER_INTERVENTION" : null,
+    command: [...rehearsal.snapshot.command],
+    format: rehearsal.snapshot.format,
+    reader_sha256: await readerHashes(rehearsal, args.dir),
     data,
   };
 }
@@ -171,40 +181,42 @@ async function take(args: SnapshotArgs, tag: string, ensayo: Ensayo): Promise<Sn
 export async function snapshotCommand(args: SnapshotArgs, io: Io): Promise<number> {
   const tag = tagOf(args.tag, "<tag>");
   const prevTag = args.diff === undefined ? undefined : tagOf(args.diff, "--diff");
-  if (prevTag === tag) throw new UsageError(["--diff tiene que ser un snapshot anterior"]);
-  const ensayo = await loadEnsayo(args.dir);
+  if (prevTag === tag) throw new UsageError(["--diff must be an earlier snapshot"]);
+  const rehearsal = await loadRehearsalConfig(args.dir);
   await assertPlainDir(join(args.dir, "snapshots"), "snapshots/");
   const prev = prevTag === undefined ? null : await readSnapshot(args.dir, prevTag);
   if (prevTag !== undefined && prev === null) {
-    throw new UsageError([`no existe snapshots/${prevTag}.json`]);
+    throw new UsageError([`snapshots/${prevTag}.json does not exist`]);
   }
-  if (prev !== null && prev.format !== ensayo.snapshot.format) {
+  if (prev !== null && prev.format !== rehearsal.snapshot.format) {
     throw new UsageError([
-      `${prev.tag} es ${prev.format} y ahora snapshot.format es ${ensayo.snapshot.format}`,
+      `${prev.tag} is ${prev.format} and snapshot.format is now ${rehearsal.snapshot.format}`,
     ]);
   }
   const existing = await readSnapshot(args.dir, tag);
   if (existing !== null && prev === null) {
-    throw new UsageError([`snapshots/${tag}.json ya existe; usa otra etiqueta (p. ej. ${tag}b)`]);
+    throw new UsageError([`snapshots/${tag}.json already exists; use another tag (e.g. ${tag}b)`]);
   }
   if (existing !== null && prev !== null) {
     if (Date.parse(prev.taken_at) >= Date.parse(existing.taken_at)) {
-      throw new UsageError([`${prev.tag} no es anterior a ${tag}: --diff va del snapshot previo`]);
+      throw new UsageError([
+        `${prev.tag} is not earlier than ${tag}: --diff takes the previous snapshot`,
+      ]);
     }
-    io.out(`snapshots/${tag}.json ya existía: solo se recalcula el diff`);
-    io.out(await writeDiff(args.dir, prev, existing, ensayo));
+    io.out(`snapshots/${tag}.json already existed: only the diff is recomputed`);
+    io.out(await writeDiff(args.dir, prev, existing, rehearsal));
     return EXIT.ok;
   }
   if ((await readInside(args.dir, "seal.json")) === null) {
     throw new UsageError([
-      "no hay seal.json: sella las fichas antes del primer snapshot (paperfolk seal)",
+      "no seal.json: seal the sheets before the first snapshot (paperfolk seal)",
     ]);
   }
-  const snapshot = await take(args, tag, ensayo);
+  const snapshot = await take(args, tag, rehearsal);
   await mkdir(join(args.dir, "snapshots"), { recursive: true });
   const text = `${JSON.stringify(snapshot, null, 2)}\n`;
   await writeAtomic(join(args.dir, "snapshots", `${tag}.json`), text);
-  io.out(`snapshots/${tag}.json${args.afterIntervention ? " · TRAS_INTERVENCION" : ""}`);
-  if (prev !== null) io.out(await writeDiff(args.dir, prev, snapshot, ensayo));
+  io.out(`snapshots/${tag}.json${args.afterIntervention ? " · AFTER_INTERVENTION" : ""}`);
+  if (prev !== null) io.out(await writeDiff(args.dir, prev, snapshot, rehearsal));
   return EXIT.ok;
 }

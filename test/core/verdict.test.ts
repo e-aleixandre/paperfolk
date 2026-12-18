@@ -1,141 +1,139 @@
 import { describe, expect, it } from "vitest";
-import { calcularVeredicto, exitFor, type Resultado } from "../../src/core/verdict.js";
+import { computeVerdict, exitFor, type Outcome } from "../../src/core/verdict.js";
 
-const promesa = (id: string, critica = true) => ({ id, texto: `Promesa ${id}`, critica });
-const ev = [{ tipo: "captura" as const, ruta: "capturas/x.png" }];
+const promise = (id: string, critical = true) => ({ id, text: `Promise ${id}`, critical });
+const ev = [{ type: "screenshot" as const, path: "screenshots/x.png" }];
 
-const verificada = (id: string, critica = true): Resultado => ({
-  promesa: promesa(id, critica),
-  acta: { id, estado: "verificada", evidencias: ev },
+const verified = (id: string, critical = true): Outcome => ({
+  promise: promise(id, critical),
+  record: { id, state: "verified", evidence: ev },
 });
-const fallida = (
+const failed = (
   id: string,
-  bloqueo: "producto" | "oferta" | "entrega",
-  critica = true,
-): Resultado => ({
-  promesa: promesa(id, critica),
-  acta: { id, estado: "fallida", bloqueo, evidencias: ev },
+  blockedBy: "product" | "offer" | "delivery",
+  critical = true,
+): Outcome => ({
+  promise: promise(id, critical),
+  record: { id, state: "failed", blocked_by: blockedBy, evidence: ev },
 });
-const noEnsayada = (id: string, critica = true): Resultado => ({
-  promesa: promesa(id, critica),
-  acta: { id, estado: "no_ensayada", motivo: "sin canal" },
+const untested = (id: string, critical = true): Outcome => ({
+  promise: promise(id, critical),
+  record: { id, state: "untested", reason: "no channel" },
 });
-const configurada = (id: string, critica = true): Resultado => ({
-  promesa: promesa(id, critica),
-  acta: {
+const configured = (id: string, critical = true): Outcome => ({
+  promise: promise(id, critical),
+  record: {
     id,
-    estado: "tras_intervencion",
-    intervencion: { tipo: "configuracion_entrega", descripcion: "Rellenar el teléfono" },
-    evidencias: ev,
+    state: "after_intervention",
+    intervention: { type: "delivery_setup", description: "Fill in the phone number" },
+    evidence: ev,
   },
 });
-const rescatada = (id: string, critica = true): Resultado => ({
-  promesa: promesa(id, critica),
-  acta: {
+const rescued = (id: string, critical = true): Outcome => ({
+  promise: promise(id, critical),
+  record: {
     id,
-    estado: "tras_intervencion",
-    intervencion: {
-      tipo: "rescate",
-      descripcion: "Soporte creó el plano",
-      bloqueo_original: "producto",
+    state: "after_intervention",
+    intervention: {
+      type: "rescue",
+      description: "Support created the floor plan",
+      blocked_by: "product",
     },
-    evidencias: ev,
+    evidence: ev,
   },
 });
 
-describe("calcularVeredicto", () => {
-  it("delivers only when every critical promise is verified with no condition", () => {
-    const result = calcularVeredicto([verificada("a"), verificada("b")], []);
+describe("computeVerdict", () => {
+  it("ships only when every critical promise is verified with no condition", () => {
+    const result = computeVerdict([verified("a"), verified("b")], []);
     expect(result).toEqual({
-      veredicto: "entregar",
-      motivos: [],
-      bloqueos: [],
-      sinBase: [],
-      condiciones: [],
+      verdict: "ship",
+      reasons: [],
+      blockers: [],
+      insufficient: [],
+      conditions: [],
     });
   });
 
-  it("does not deliver when a critical promise failed on product or offer", () => {
-    expect(calcularVeredicto([fallida("a", "producto")], []).veredicto).toBe("no_entregar");
-    const offer = calcularVeredicto([verificada("x"), fallida("a", "oferta")], []);
-    expect(offer.veredicto).toBe("no_entregar");
-    expect(offer.motivos).toEqual(["«Promesa a» (a) falló: bloqueo de oferta"]);
+  it("does not ship when a critical promise failed on product or offer", () => {
+    expect(computeVerdict([failed("a", "product")], []).verdict).toBe("do_not_ship");
+    const offer = computeVerdict([verified("x"), failed("a", "offer")], []);
+    expect(offer.verdict).toBe("do_not_ship");
+    expect(offer.reasons).toEqual(['"Promise a" (a) failed: offer blocker']);
   });
 
-  it("has no basis when a critical promise was not rehearsed (BiteRim F3)", () => {
-    const result = calcularVeredicto([verificada("margen"), noEnsayada("desviacion")], ["guía"]);
-    expect(result.veredicto).toBe("sin_base_para_decidir");
-    expect(result.motivos).toEqual(["«Promesa desviacion» (desviacion) no se ensayó: sin canal"]);
-    expect(result.condiciones).toEqual(["guía"]);
+  it("has insufficient evidence when a critical promise was not tested (BiteRim C3)", () => {
+    const result = computeVerdict([verified("margin"), untested("variance")], ["guide"]);
+    expect(result.verdict).toBe("insufficient_evidence");
+    expect(result.reasons).toEqual(['"Promise variance" (variance) was not tested: no channel']);
+    expect(result.conditions).toEqual(["guide"]);
   });
 
-  it("has no basis when a critical promise failed on delivery and no remedy was proven", () => {
-    const result = calcularVeredicto([fallida("a", "entrega")], []);
-    expect(result.veredicto).toBe("sin_base_para_decidir");
-    expect(result.motivos[0]).toContain("remedio no se ha probado");
+  it("has insufficient evidence when a critical promise failed on delivery and no remedy was proven", () => {
+    const result = computeVerdict([failed("a", "delivery")], []);
+    expect(result.verdict).toBe("insufficient_evidence");
+    expect(result.reasons[0]).toContain("remedy was not tried");
   });
 
-  it("delivers with help when the only fix is a proven delivery setup (TableRim F3)", () => {
-    const result = calcularVeredicto(
-      [configurada("grupo-9"), verificada("rgpd"), noEnsayada("avisos", false)],
+  it("ships with help when the only fix is a proven delivery setup (TableRim C3)", () => {
+    const result = computeVerdict(
+      [configured("group-9"), verified("gdpr"), untested("notifications", false)],
       [],
     );
     expect(result).toEqual({
-      veredicto: "entregar_con_ayuda",
-      motivos: [],
-      bloqueos: [],
-      sinBase: [],
-      condiciones: ["Rellenar el teléfono"],
+      verdict: "ship_with_help",
+      reasons: [],
+      blockers: [],
+      insufficient: [],
+      conditions: ["Fill in the phone number"],
     });
   });
 
-  it("delivers with help when the record states delivery conditions", () => {
-    expect(calcularVeredicto([verificada("a")], ["Guía de 3 pasos"]).veredicto).toBe(
-      "entregar_con_ayuda",
-    );
+  it("ships with help when the report states delivery conditions", () => {
+    expect(computeVerdict([verified("a")], ["3-step guide"]).verdict).toBe("ship_with_help");
   });
 
-  it("keeps the original block when a critical promise only worked after a rescue (TableRim F1)", () => {
-    const result = calcularVeredicto([rescatada("plano"), verificada("horario")], []);
-    expect(result.veredicto).toBe("no_entregar");
-    expect(result.motivos[0]).toContain("tras un rescate; sigue el bloqueo de producto");
+  it("keeps the original blocker when a critical promise only worked after a rescue (TableRim C1)", () => {
+    const result = computeVerdict([rescued("floor-plan"), verified("schedule")], []);
+    expect(result.verdict).toBe("do_not_ship");
+    expect(result.reasons[0]).toContain("only worked after a rescue; the product blocker remains");
   });
 
-  it("lets a proven block win over missing proof and lists blocks first", () => {
-    const result = calcularVeredicto([noEnsayada("a"), fallida("b", "producto")], []);
-    expect(result.veredicto).toBe("no_entregar");
-    expect(result.motivos).toHaveLength(2);
-    expect(result.motivos[0]).toContain("(b)");
-    expect(result.bloqueos).toEqual([result.motivos[0]]);
-    expect(result.sinBase).toEqual([result.motivos[1]]);
+  it("lets a proven blocker win over missing proof and lists blockers first", () => {
+    const result = computeVerdict([untested("a"), failed("b", "product")], []);
+    expect(result.verdict).toBe("do_not_ship");
+    expect(result.reasons).toHaveLength(2);
+    expect(result.reasons[0]).toContain("(b)");
+    expect(result.blockers).toEqual([result.reasons[0]]);
+    expect(result.insufficient).toEqual([result.reasons[1]]);
   });
 
   it("ignores non-critical failures, rescues and gaps, but keeps their delivery setups", () => {
-    const result = calcularVeredicto(
+    const result = computeVerdict(
       [
-        verificada("a"),
-        fallida("b", "producto", false),
-        fallida("c", "entrega", false),
-        rescatada("d", false),
-        noEnsayada("e", false),
-        configurada("f", false),
+        verified("a"),
+        failed("b", "product", false),
+        failed("c", "delivery", false),
+        rescued("d", false),
+        untested("e", false),
+        configured("f", false),
       ],
       [],
     );
     expect(result).toEqual({
-      veredicto: "entregar_con_ayuda",
-      motivos: [],
-      bloqueos: [],
-      sinBase: [],
-      condiciones: ["Rellenar el teléfono"],
+      verdict: "ship_with_help",
+      reasons: [],
+      blockers: [],
+      insufficient: [],
+      conditions: ["Fill in the phone number"],
     });
   });
 });
 
 describe("exitFor", () => {
-  it("is 1 with any no_entregar, 3 with any sin_base, else 0", () => {
-    expect(exitFor(["entregar", "no_entregar", "sin_base_para_decidir"])).toBe(1);
-    expect(exitFor(["entregar_con_ayuda", "sin_base_para_decidir"])).toBe(3);
-    expect(exitFor(["entregar", "entregar_con_ayuda"])).toBe(0);
+  it("is 1 with any do_not_ship, 3 with any insufficient_evidence, else 0", () => {
+    expect(exitFor(["ship", "do_not_ship", "insufficient_evidence"])).toBe(1);
+    expect(exitFor(["ship_with_help", "insufficient_evidence"])).toBe(3);
+    expect(exitFor(["ship", "ship_with_help"])).toBe(0);
   });
 });

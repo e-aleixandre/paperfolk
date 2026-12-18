@@ -1,21 +1,21 @@
-import { coherencia } from "./coherence.js";
-import { type Cambio, diffSnapshots, underPath } from "./diff.js";
+import { coherence } from "./coherence.js";
+import { type Change, diffSnapshots, underPath } from "./diff.js";
 import { type Parsed, type Problem, parseWith } from "./issues.js";
 import {
-  type Acta,
-  ActaSchema,
-  type Ensayo,
-  type Evidencia,
-  type Ficha,
-  type FichaActa,
+  type Evidence,
   type Manifest,
-  type PromesaActa,
-  type PromesaFicha,
+  type PromiseRecord,
+  type Rehearsal,
+  type Report,
+  ReportSchema,
   type Seal,
   SealSchema,
+  type Sheet,
+  type SheetPromise,
+  type SheetReport,
 } from "./schemas.js";
-import { describirDesvio, desvioDe } from "./seal.js";
-import { calcularVeredicto, exitFor, type Resultado, type VeredictoCalculado } from "./verdict.js";
+import { describeDrift, driftOf } from "./seal.js";
+import { type ComputedVerdict, computeVerdict, exitFor, type Outcome } from "./verdict.js";
 
 // The deterministic judge. It never trusts the record it is given: every
 // promise sold must have a stated outcome, every outcome and finding must
@@ -33,50 +33,50 @@ export type SnapshotInfo = {
 /** What the shell can tell the judge about the disk, without the judge doing I/O. */
 export type EvidenceProbe = {
   /** An image file (by its first bytes), not a symlink, inside the rehearsal folder. */
-  image(ruta: string): boolean;
+  image(path: string): boolean;
   /** Line count of a file in a declared product checkout, or null when it is not there. */
-  codeLines(repo: string, ruta: string): number | null;
+  codeLines(repo: string, path: string): number | null;
   /** Every snapshots/<tag>.json on disk. */
   readonly snapshots: ReadonlyArray<SnapshotInfo>;
-  /** Whether snapshots/diff-<de>-<a>.txt exists, so the acta can link to it. */
-  diffFile(de: string, a: string): boolean;
+  /** Whether snapshots/diff-<from>-<to>.txt exists, so the report can link to it. */
+  diffFile(from: string, to: string): boolean;
 };
 
-export type FichaArchivo = { readonly archivo: string; readonly ficha: Ficha };
+export type SheetFile = { readonly file: string; readonly sheet: Sheet };
 
 export type CheckInput = {
-  readonly ensayo: Ensayo;
-  readonly fichas: ReadonlyArray<FichaArchivo>;
+  readonly rehearsal: Rehearsal;
+  readonly sheets: ReadonlyArray<SheetFile>;
   /** Parsed seal.json, or null when the file is missing. */
   readonly seal: unknown;
   /** Hashes of the sealable files as they are now. */
   readonly manifest: Manifest;
-  /** Parsed acta.json, or null when the file is missing. */
-  readonly acta: unknown;
+  /** Parsed report.json, or null when the file is missing. */
+  readonly report: unknown;
   readonly probe: EvidenceProbe;
   /** Integrity notices found by the shell (checkout state, unfilled bets). */
-  readonly avisos?: ReadonlyArray<string>;
+  readonly notices?: ReadonlyArray<string>;
 };
 
-export type FichaEvaluada = {
-  readonly ficha: Ficha;
-  readonly acta: FichaActa;
-  readonly resultados: ReadonlyArray<Resultado>;
-  readonly calculo: VeredictoCalculado;
+export type EvaluatedSheet = {
+  readonly sheet: Sheet;
+  readonly report: SheetReport;
+  readonly outcomes: ReadonlyArray<Outcome>;
+  readonly computed: ComputedVerdict;
 };
 
 export type CheckResult =
-  | { readonly ok: false; readonly problemas: ReadonlyArray<Problem> }
+  | { readonly ok: false; readonly problems: ReadonlyArray<Problem> }
   | {
       readonly ok: true;
-      readonly acta: Acta;
+      readonly report: Report;
       readonly seal: Seal;
-      readonly fichas: ReadonlyArray<FichaEvaluada>;
-      readonly avisos: ReadonlyArray<string>;
+      readonly sheets: ReadonlyArray<EvaluatedSheet>;
+      readonly notices: ReadonlyArray<string>;
       readonly exit: 0 | 1 | 3;
     };
 
-/** Splits a code reference already validated by the schema («path:12» or «path:12-20»). */
+/** Splits a code reference already validated by the schema ("path:12" or "path:12-20"). */
 export function parseCodeRef(ref: string): { file: string; start: number; end: number } {
   const at = ref.lastIndexOf(":");
   const [start, end] = ref.slice(at + 1).split("-");
@@ -88,10 +88,10 @@ export function parseCodeRef(ref: string): { file: string; start: number; end: n
  * A dotted field of snapshot data as comparable text, or null when it is not
  * there. In a text snapshot the field is a fragment: present or not.
  */
-export function fieldValue(data: unknown, campo: string): string | null {
-  if (typeof data === "string") return data.includes(campo) ? "presente" : null;
+export function fieldValue(data: unknown, field: string): string | null {
+  if (typeof data === "string") return data.includes(field) ? "present" : null;
   let current: unknown = data;
-  for (const key of campo.split(".")) {
+  for (const key of field.split(".")) {
     if (typeof current !== "object" || current === null || !Object.hasOwn(current, key)) {
       return null;
     }
@@ -101,301 +101,310 @@ export function fieldValue(data: unknown, campo: string): string | null {
 }
 
 /** Whether a dotted field exists in snapshot data (or appears in a text snapshot). */
-export const hasField = (data: unknown, campo: string): boolean => fieldValue(data, campo) !== null;
+export const hasField = (data: unknown, field: string): boolean => fieldValue(data, field) !== null;
 
 /** Which declared checkout a code path belongs to, and the path inside it. */
-export function repoDe(
-  producto: Ensayo["producto"],
+export function repoFor(
+  product: Rehearsal["product"],
   file: string,
-): { readonly repo: string; readonly ruta: string } | string {
-  if (producto.repos !== undefined) {
+): { readonly repo: string; readonly path: string } | string {
+  if (product.repos !== undefined) {
     const slash = file.indexOf("/");
     const name = slash < 0 ? "" : file.slice(0, slash);
-    const repo = Object.hasOwn(producto.repos, name) ? producto.repos[name] : undefined;
-    if (repo !== undefined) return { repo, ruta: file.slice(slash + 1) };
-    const names = Object.keys(producto.repos).join(", ");
-    return `${file} no empieza por un repositorio de producto.repos (${names}/…)`;
+    const repo = Object.hasOwn(product.repos, name) ? product.repos[name] : undefined;
+    if (repo !== undefined) return { repo, path: file.slice(slash + 1) };
+    const names = Object.keys(product.repos).join(", ");
+    return `${file} does not start with a repository of product.repos (${names}/…)`;
   }
-  if (producto.repo !== undefined) return { repo: producto.repo, ruta: file };
-  return `declara producto.repo (o producto.repos) en ensayo.yaml para comprobar ${file}`;
+  if (product.repo !== undefined) return { repo: product.repo, path: file };
+  return `declare product.repo (or product.repos) in rehearsal.yaml to check ${file}`;
 }
 
 type Ctx = {
   readonly input: CheckInput;
-  readonly problemas: Problem[];
-  readonly avisos: string[];
+  readonly problems: Problem[];
+  readonly notices: string[];
 };
 
-const add = (ctx: Ctx, donde: string, mensaje: string): void => {
-  ctx.problemas.push({ donde, mensaje });
+const add = (ctx: Ctx, where: string, message: string): void => {
+  ctx.problems.push({ where, message });
 };
 
-function codigoProblem(ref: string, ctx: Ctx): string | null {
+function codeProblem(ref: string, ctx: Ctx): string | null {
   const parsed = parseCodeRef(ref);
-  const where = repoDe(ctx.input.ensayo.producto, parsed.file);
-  if (typeof where === "string") return where;
-  if (parsed.end < parsed.start) return `el rango de ${ref} va hacia atrás`;
-  const lines = ctx.input.probe.codeLines(where.repo, where.ruta);
-  if (lines === null) return `${parsed.file} no existe en el repositorio`;
+  const target = repoFor(ctx.input.rehearsal.product, parsed.file);
+  if (typeof target === "string") return target;
+  if (parsed.end < parsed.start) return `the range of ${ref} runs backwards`;
+  const lines = ctx.input.probe.codeLines(target.repo, target.path);
+  if (lines === null) return `${parsed.file} does not exist in the repository`;
   return parsed.end > lines
-    ? `${ref} apunta más allá del final de ${parsed.file} (${lines} líneas)`
+    ? `${ref} points past the end of ${parsed.file} (${lines} lines)`
     : null;
 }
 
 const snapshotOf = (ctx: Ctx, tag: string): SnapshotInfo | undefined =>
   ctx.input.probe.snapshots.find((s) => s.tag === tag);
 
-const cambiosDe = (before: SnapshotInfo, after: SnapshotInfo, ctx: Ctx): Cambio[] => {
-  const { ignore_fields, label_field } = ctx.input.ensayo.snapshot;
+const changesOf = (before: SnapshotInfo, after: SnapshotInfo, ctx: Ctx): Change[] => {
+  const { ignore_fields, label_field } = ctx.input.rehearsal.snapshot;
   return diffSnapshots(before.data, after.data, ignore_fields, label_field);
 };
 
 // The exact path, or a prefix of it; the readable path of the .txt
-// («wines[id=7] (Alcorta).soldout») only as a whole, since its label is data.
-const cambiaEn = (cambios: ReadonlyArray<Cambio>, cambio: string): boolean =>
-  cambios.some((c) => underPath(c.ruta, cambio) || c.legible === cambio);
+// ("wines[id=7] (Napa Cabernet).soldout") only as a whole, since its label is data.
+const changesAt = (changes: ReadonlyArray<Change>, change: string): boolean =>
+  changes.some((c) => underPath(c.path, change) || c.readable === change);
 
 // The changes are recomputed from the two snapshots, never read from the
 // diff file, so a hand-written diff proves nothing.
-function diffProblem(de: string, a: string, cambio: string | undefined, ctx: Ctx): string | null {
-  const before = snapshotOf(ctx, de);
-  const after = snapshotOf(ctx, a);
-  const missing = [before === undefined ? de : null, after === undefined ? a : null].filter(
+function diffProblem(
+  from: string,
+  to: string,
+  change: string | undefined,
+  ctx: Ctx,
+): string | null {
+  const before = snapshotOf(ctx, from);
+  const after = snapshotOf(ctx, to);
+  const missing = [before === undefined ? from : null, after === undefined ? to : null].filter(
     (tag) => tag !== null,
   );
   if (before === undefined || after === undefined) {
-    return `falta snapshots/${missing.join(".json y snapshots/")}.json`;
+    return `missing snapshots/${missing.join(".json and snapshots/")}.json`;
   }
   if (Date.parse(before.taken_at) >= Date.parse(after.taken_at)) {
-    return `${de} no es anterior a ${a}: un diff va del snapshot previo al siguiente`;
+    return `${from} is not earlier than ${to}: a diff goes from the earlier snapshot to the later one`;
   }
-  if (!ctx.input.probe.diffFile(de, a)) {
-    return `falta snapshots/diff-${de}-${a}.txt: ejecuta paperfolk snapshot ${a} --diff ${de}`;
+  if (!ctx.input.probe.diffFile(from, to)) {
+    return `missing snapshots/diff-${from}-${to}.txt: run paperfolk snapshot ${to} --diff ${from}`;
   }
-  const cambios = cambiosDe(before, after, ctx);
-  const paths = cambios.map((c) => c.ruta);
-  if (cambio === undefined || cambiaEn(cambios, cambio)) return null;
-  if (paths.length === 0)
-    return `el diff ${de} → ${a} está vacío: no prueba ningún cambio en «${cambio}»`;
-  const some = paths.slice(0, 3).map((ruta) => `«${ruta}»`);
-  const more = paths.length > 3 ? ` y ${paths.length - 3} más` : "";
-  return `el diff ${de} → ${a} no tiene ningún cambio en «${cambio}»: cambia ${some.join(", ")}${more}`;
+  const changes = changesOf(before, after, ctx);
+  const paths = changes.map((c) => c.path);
+  if (change === undefined || changesAt(changes, change)) return null;
+  if (paths.length === 0) {
+    return `the diff ${from} → ${to} is empty: it proves no change in "${change}"`;
+  }
+  const some = paths.slice(0, 3).map((path) => `"${path}"`);
+  const more = paths.length > 3 ? ` and ${paths.length - 3} more` : "";
+  return `the diff ${from} → ${to} has no change in "${change}": it changes ${some.join(", ")}${more}`;
 }
 
-/** Why an evidence cannot be verified on disk, or null when it can. */
-function evidenciaProblem(evidencia: Evidencia, ctx: Ctx): string | null {
-  switch (evidencia.tipo) {
-    case "captura":
-      return ctx.input.probe.image(evidencia.ruta)
+/** Why a piece of evidence cannot be verified on disk, or null when it can. */
+function evidenceProblem(evidence: Evidence, ctx: Ctx): string | null {
+  switch (evidence.type) {
+    case "screenshot":
+      return ctx.input.probe.image(evidence.path)
         ? null
-        : `la captura ${evidencia.ruta} no existe o no es una imagen normal dentro del ensayo`;
-    case "codigo":
-      return codigoProblem(evidencia.ref, ctx);
+        : `screenshot ${evidence.path} does not exist or is not a regular image inside the rehearsal`;
+    case "code":
+      return codeProblem(evidence.ref, ctx);
     case "snapshot": {
-      const found = snapshotOf(ctx, evidencia.tag);
+      const found = snapshotOf(ctx, evidence.tag);
       if (found === undefined) {
-        return `falta snapshots/${evidencia.tag}.json: ejecuta paperfolk snapshot ${evidencia.tag}`;
+        return `missing snapshots/${evidence.tag}.json: run paperfolk snapshot ${evidence.tag}`;
       }
-      return evidencia.campo === undefined || hasField(found.data, evidencia.campo)
+      return evidence.field === undefined || hasField(found.data, evidence.field)
         ? null
-        : `el snapshot ${evidencia.tag} no contiene «${evidencia.campo}»`;
+        : `snapshot ${evidence.tag} does not contain "${evidence.field}"`;
     }
     case "diff":
-      return diffProblem(evidencia.de, evidencia.a, evidencia.cambio, ctx);
+      return diffProblem(evidence.from, evidence.to, evidence.change, ctx);
   }
 }
 
-function checkEvidencias(list: ReadonlyArray<Evidencia>, donde: string, ctx: Ctx): void {
-  list.forEach((evidencia, index) => {
-    const problem = evidenciaProblem(evidencia, ctx);
-    if (problem !== null) add(ctx, `${donde}.evidencias[${index}]`, problem);
+function checkEvidence(list: ReadonlyArray<Evidence>, where: string, ctx: Ctx): void {
+  list.forEach((evidence, index) => {
+    const problem = evidenceProblem(evidence, ctx);
+    if (problem !== null) add(ctx, `${where}.evidence[${index}]`, problem);
   });
 }
 
-// Whether an evidence shows that what this promise names changed: a diff
-// whose `cambio` really changes, or a snapshot `campo` whose value differs
+// Whether a piece of evidence shows that what this promise names changed: a diff
+// whose `change` really changes, or a snapshot `field` whose value differs
 // from the first snapshot. With several customers a diff is rarely empty, so
 // "something changed" proves nothing about this one.
-function pruebaEstado(e: Evidencia, ctx: Ctx): boolean {
-  if (e.tipo === "snapshot") {
+function provesStateChange(e: Evidence, ctx: Ctx): boolean {
+  if (e.type === "snapshot") {
     const snaps = [...ctx.input.probe.snapshots];
     const first = snaps.sort((x, y) => Date.parse(x.taken_at) - Date.parse(y.taken_at))[0];
     const at = snapshotOf(ctx, e.tag);
-    if (e.campo === undefined || first === undefined || at === undefined) return false;
-    const now = fieldValue(at.data, e.campo);
-    return first.tag !== e.tag && now !== null && now !== fieldValue(first.data, e.campo);
+    if (e.field === undefined || first === undefined || at === undefined) return false;
+    const now = fieldValue(at.data, e.field);
+    return first.tag !== e.tag && now !== null && now !== fieldValue(first.data, e.field);
   }
-  if (e.tipo !== "diff" || e.cambio === undefined) return false;
-  const before = snapshotOf(ctx, e.de);
-  const after = snapshotOf(ctx, e.a);
+  if (e.type !== "diff" || e.change === undefined) return false;
+  const before = snapshotOf(ctx, e.from);
+  const after = snapshotOf(ctx, e.to);
   if (before === undefined || after === undefined) return false;
-  return cambiaEn(cambiosDe(before, after, ctx), e.cambio);
+  return changesAt(changesOf(before, after, ctx), e.change);
 }
 
 // A promise that writes state is not verified by what the screen showed: a
 // "Saved" toast over a failed write looks the same in a screenshot. This
 // holds for a plain verification and for one that needed a delivery setup.
-function checkMutacion(promesa: PromesaFicha, pa: PromesaActa, at: string, ctx: Ctx): void {
-  if (promesa.muta_estado !== true) return;
+function checkMutation(promise: SheetPromise, record: PromiseRecord, at: string, ctx: Ctx): void {
+  if (promise.mutates_state !== true) return;
   const holds =
-    pa.estado === "verificada" ||
-    (pa.estado === "tras_intervencion" && pa.intervencion.tipo === "configuracion_entrega");
+    record.state === "verified" ||
+    (record.state === "after_intervention" && record.intervention.type === "delivery_setup");
   if (!holds) return;
-  if (pa.evidencias.some((e) => pruebaEstado(e, ctx))) return;
-  if (pa.sin_lector === undefined) {
+  if (record.evidence.some((e) => provesStateChange(e, ctx))) return;
+  if (record.no_reader === undefined) {
     add(
       ctx,
       at,
-      "muta el estado (muta_estado: true) y nada prueba el cambio: cita un diff con cambio (la ruta que cambió) o un snapshot con un campo distinto del primer snapshot, o explica en sin_lector por qué el lector no lo ve",
+      "changes state (mutates_state: true) and nothing proves the change: cite a diff with a change (the path that changed) or a snapshot with a field that differs from the first snapshot, or explain in no_reader why the reader cannot see it",
     );
   } else {
-    ctx.avisos.push(
-      `${promesa.id} cambia el estado y se dio por buena sin lector: ${pa.sin_lector}`,
+    ctx.notices.push(
+      `${promise.id} changes state and was accepted without a reader: ${record.no_reader}`,
     );
   }
 }
 
-function evaluarFicha(fichaArchivo: FichaArchivo, fa: FichaActa, ctx: Ctx): FichaEvaluada {
-  const { ficha, archivo } = fichaArchivo;
-  const donde = `acta.json → fichas[${ficha.id}]`;
-  const before = ctx.problemas.length;
-  const declared = new Map(ficha.promesas.map((promesa) => [promesa.id, promesa]));
-  const resultados: Resultado[] = [];
-  for (const pa of fa.promesas) {
-    const at = `${donde}.promesas[${pa.id}]`;
-    const promesa = declared.get(pa.id);
-    if (promesa === undefined) {
+function evaluateSheet(sheetFile: SheetFile, sr: SheetReport, ctx: Ctx): EvaluatedSheet {
+  const { sheet, file } = sheetFile;
+  const where = `report.json → sheets[${sheet.id}]`;
+  const before = ctx.problems.length;
+  const declared = new Map(sheet.promises.map((promise) => [promise.id, promise]));
+  const outcomes: Outcome[] = [];
+  for (const record of sr.promises) {
+    const at = `${where}.promises[${record.id}]`;
+    const promise = declared.get(record.id);
+    if (promise === undefined) {
       add(
         ctx,
         at,
-        `${archivo} no declara esta promesa; las promesas se venden en la ficha, antes de sellar`,
+        `${file} does not declare this promise; promises are sold in the sheet, before sealing`,
       );
-    } else if (resultados.some((r) => r.promesa.id === pa.id)) {
-      add(ctx, at, "promesa repetida");
+    } else if (outcomes.some((o) => o.promise.id === record.id)) {
+      add(ctx, at, "duplicate promise");
     } else {
-      if (pa.estado !== "no_ensayada") checkEvidencias(pa.evidencias, at, ctx);
-      checkMutacion(promesa, pa, at, ctx);
-      resultados.push({ promesa, acta: pa });
+      if (record.state !== "untested") checkEvidence(record.evidence, at, ctx);
+      checkMutation(promise, record, at, ctx);
+      outcomes.push({ promise, record });
     }
   }
-  for (const promesa of ficha.promesas) {
-    if (!resultados.some((r) => r.promesa.id === promesa.id)) {
+  for (const promise of sheet.promises) {
+    if (!outcomes.some((o) => o.promise.id === promise.id)) {
       add(
         ctx,
-        donde,
-        `falta la promesa ${promesa.id} («${promesa.texto}»): dale estado verificada, fallida, tras_intervencion o no_ensayada`,
+        where,
+        `missing promise ${promise.id} ("${promise.text}"): give it the state verified, failed, after_intervention or untested`,
       );
     }
   }
-  const calculo = calcularVeredicto(resultados, fa.condiciones_entrega);
-  const redactado = fa.veredicto_redactado;
-  if (
-    ctx.problemas.length === before &&
-    redactado !== undefined &&
-    redactado !== calculo.veredicto
-  ) {
-    const porque = calculo.motivos.length > 0 ? calculo.motivos : calculo.condiciones;
-    const motivo =
-      porque.length > 0 ? `: ${porque.map((t) => t.replace(/\.$/, "")).join("; ")}` : "";
+  const computed = computeVerdict(outcomes, sr.delivery_conditions);
+  const written = sr.written_verdict;
+  if (ctx.problems.length === before && written !== undefined && written !== computed.verdict) {
+    const because = computed.reasons.length > 0 ? computed.reasons : computed.conditions;
+    const reason =
+      because.length > 0 ? `: ${because.map((t) => t.replace(/\.$/, "")).join("; ")}` : "";
     add(
       ctx,
-      `${donde}.veredicto_redactado`,
-      `dice «${redactado}» pero las reglas dan «${calculo.veredicto}»${motivo}. Corrige los estados o quita veredicto_redactado`,
+      `${where}.written_verdict`,
+      `says "${written}" but the rules give "${computed.verdict}"${reason}. Fix the states or remove written_verdict`,
     );
   }
-  return { ficha, acta: fa, resultados, calculo };
+  return { sheet, report: sr, outcomes, computed };
 }
 
-function evaluarFichas(acta: Acta, ctx: Ctx): FichaEvaluada[] {
-  const byId = new Map(ctx.input.fichas.map((f) => [f.ficha.id, f]));
-  const out: FichaEvaluada[] = [];
-  for (const fa of acta.fichas) {
-    const fichaArchivo = byId.get(fa.id);
-    if (fichaArchivo === undefined) {
-      add(ctx, `acta.json → fichas[${fa.id}]`, "no hay ninguna ficha con ese id en fichas/");
-    } else if (out.some((e) => e.ficha.id === fa.id)) {
-      add(ctx, `acta.json → fichas[${fa.id}]`, "ficha repetida");
+function evaluateSheets(report: Report, ctx: Ctx): EvaluatedSheet[] {
+  const byId = new Map(ctx.input.sheets.map((f) => [f.sheet.id, f]));
+  const out: EvaluatedSheet[] = [];
+  for (const sr of report.sheets) {
+    const sheetFile = byId.get(sr.id);
+    if (sheetFile === undefined) {
+      add(ctx, `report.json → sheets[${sr.id}]`, "no sheet with that id in sheets/");
+    } else if (out.some((e) => e.sheet.id === sr.id)) {
+      add(ctx, `report.json → sheets[${sr.id}]`, "duplicate sheet");
     } else {
-      out.push(evaluarFicha(fichaArchivo, fa, ctx));
+      out.push(evaluateSheet(sheetFile, sr, ctx));
     }
   }
-  for (const { ficha, archivo } of ctx.input.fichas) {
-    if (!acta.fichas.some((fa) => fa.id === ficha.id)) {
-      add(ctx, "acta.json → fichas", `falta la ficha ${ficha.id} (${archivo})`);
+  for (const { sheet, file } of ctx.input.sheets) {
+    if (!report.sheets.some((sr) => sr.id === sheet.id)) {
+      add(ctx, "report.json → sheets", `missing sheet ${sheet.id} (${file})`);
     }
   }
   return out;
 }
 
-function checkHallazgos(acta: Acta, ctx: Ctx): void {
-  const byId = new Map(ctx.input.fichas.map((f) => [f.ficha.id, f.ficha]));
+function checkFindings(report: Report, ctx: Ctx): void {
+  const byId = new Map(ctx.input.sheets.map((f) => [f.sheet.id, f.sheet]));
   const seen = new Set<string>();
-  for (const hallazgo of acta.hallazgos) {
-    const donde = `acta.json → hallazgos[${hallazgo.id}]`;
-    if (seen.has(hallazgo.id)) add(ctx, donde, "hallazgo repetido");
-    seen.add(hallazgo.id);
-    const ficha = byId.get(hallazgo.ficha);
-    if (ficha === undefined) add(ctx, donde, `la ficha ${hallazgo.ficha} no existe`);
-    const promesa = hallazgo.promesa;
+  for (const finding of report.findings) {
+    const where = `report.json → findings[${finding.id}]`;
+    if (seen.has(finding.id)) add(ctx, where, "duplicate finding");
+    seen.add(finding.id);
+    const sheet = byId.get(finding.sheet);
+    if (sheet === undefined) add(ctx, where, `sheet ${finding.sheet} does not exist`);
+    const promise = finding.promise;
     if (
-      ficha !== undefined &&
-      promesa !== undefined &&
-      !ficha.promesas.some((p) => p.id === promesa)
+      sheet !== undefined &&
+      promise !== undefined &&
+      !sheet.promises.some((p) => p.id === promise)
     ) {
-      add(ctx, donde, `la ficha ${ficha.id} no declara la promesa ${promesa}`);
+      add(ctx, where, `sheet ${sheet.id} does not declare promise ${promise}`);
     }
-    checkEvidencias(hallazgo.evidencias, donde, ctx);
+    checkEvidence(finding.evidence, where, ctx);
   }
   const refs = [
-    ...acta.descartados.map((d, i) => ({ ficha: d.ficha, donde: `acta.json → descartados[${i}]` })),
-    ...acta.no_ensayado.map((n, i) => ({ ficha: n.ficha, donde: `acta.json → no_ensayado[${i}]` })),
+    ...report.dismissed.map((d, i) => ({ sheet: d.sheet, where: `report.json → dismissed[${i}]` })),
+    ...report.untested.map((n, i) => ({ sheet: n.sheet, where: `report.json → untested[${i}]` })),
   ];
   for (const ref of refs) {
-    if (ref.ficha !== undefined && !byId.has(ref.ficha)) {
-      add(ctx, ref.donde, `la ficha ${ref.ficha} no existe`);
+    if (ref.sheet !== undefined && !byId.has(ref.sheet)) {
+      add(ctx, ref.where, `sheet ${ref.sheet} does not exist`);
     }
   }
 }
 
 function parseSeal(input: CheckInput, ctx: Ctx): Seal | null {
   if (input.seal === null) {
-    add(ctx, "seal.json", "falta: ejecuta paperfolk seal antes de abrir el navegador");
+    add(ctx, "seal.json", "missing: run paperfolk seal before opening the browser");
     return null;
   }
   const parsed: Parsed<Seal> = parseWith(SealSchema, input.seal, "seal.json");
   if (!parsed.ok) {
-    ctx.problemas.push(...parsed.problemas);
+    ctx.problems.push(...parsed.problems);
     return null;
   }
-  for (const line of describirDesvio(desvioDe(parsed.value.files, input.manifest))) {
-    add(ctx, "seal.json", `${line}: lo sellado ya no es lo ensayado`);
+  for (const line of describeDrift(driftOf(parsed.value.files, input.manifest))) {
+    add(ctx, "seal.json", `${line}: what was sealed is no longer what was rehearsed`);
   }
   return parsed.value;
 }
 
-export function checkActa(input: CheckInput): CheckResult {
-  const ctx: Ctx = { input, problemas: [], avisos: [...(input.avisos ?? [])] };
+export function checkReport(input: CheckInput): CheckResult {
+  const ctx: Ctx = { input, problems: [], notices: [...(input.notices ?? [])] };
   const seal = parseSeal(input, ctx);
-  if (input.acta === null) {
+  if (input.report === null) {
     add(
       ctx,
-      "acta.json",
-      "falta: el Regidor lo escribe al cerrar el ensayo (ver SKILL.md, Fase 4)",
+      "report.json",
+      "missing: the stage manager writes it when closing the rehearsal (see SKILL.md, Phase 4)",
     );
-    return { ok: false, problemas: ctx.problemas };
+    return { ok: false, problems: ctx.problems };
   }
-  const parsed = parseWith(ActaSchema, input.acta, "acta.json");
-  if (!parsed.ok) return { ok: false, problemas: [...ctx.problemas, ...parsed.problemas] };
-  const fichas = evaluarFichas(parsed.value, ctx);
-  checkHallazgos(parsed.value, ctx);
-  if (seal === null || ctx.problemas.length > 0) return { ok: false, problemas: ctx.problemas };
-  const { problemas, avisos } = coherencia({
+  const parsed = parseWith(ReportSchema, input.report, "report.json");
+  if (!parsed.ok) return { ok: false, problems: [...ctx.problems, ...parsed.problems] };
+  const sheets = evaluateSheets(parsed.value, ctx);
+  checkFindings(parsed.value, ctx);
+  if (seal === null || ctx.problems.length > 0) return { ok: false, problems: ctx.problems };
+  const { problems, notices } = coherence({
     seal,
-    acta: parsed.value,
-    fichas,
+    report: parsed.value,
+    sheets,
     snapshots: input.probe.snapshots,
   });
-  if (problemas.length > 0) return { ok: false, problemas };
-  const exit = exitFor(fichas.map((f) => f.calculo.veredicto));
-  return { ok: true, acta: parsed.value, seal, fichas, avisos: [...ctx.avisos, ...avisos], exit };
+  if (problems.length > 0) return { ok: false, problems };
+  const exit = exitFor(sheets.map((s) => s.computed.verdict));
+  return {
+    ok: true,
+    report: parsed.value,
+    seal,
+    sheets,
+    notices: [...ctx.notices, ...notices],
+    exit,
+  };
 }

@@ -46,12 +46,12 @@ export function editJson(path: string, edit: (value: Record<string, unknown>) =>
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-/** Drops every written verdict from acta.json, leaving the rules to decide. */
+/** Drops every written verdict from report.json, leaving the rules to decide. */
 export function dropWrittenVerdicts(dir: string): void {
-  editJson(join(dir, "acta.json"), (acta) => {
-    const fichas = acta["fichas"];
-    if (!Array.isArray(fichas)) throw new Error("fixture without fichas");
-    for (const ficha of fichas) Reflect.deleteProperty(ficha, "veredicto_redactado");
+  editJson(join(dir, "report.json"), (report) => {
+    const sheets = report["sheets"];
+    if (!Array.isArray(sheets)) throw new Error("fixture without sheets");
+    for (const sheet of sheets) Reflect.deleteProperty(sheet, "written_verdict");
   });
 }
 

@@ -1,0 +1,42 @@
+{
+  "captured_at": "2026-12-18T08:40:00Z",
+  "accounts": [
+    {
+      "id": "oak-grill",
+      "floor_plans": [],
+      "services": [],
+      "tables": [],
+      "reservations": [],
+      "guests": []
+    },
+    {
+      "id": "harbor-tavern",
+      "info": {
+        "phone": null
+      },
+      "floor_plans": [
+        {
+          "id": 1,
+          "name": "Main room"
+        }
+      ],
+      "reservations": [
+        {
+          "id": 31,
+          "status": "booked",
+          "covers": 4,
+          "guest": 7
+        }
+      ],
+      "guests": [
+        {
+          "id": 7,
+          "name": "Elena Navarro",
+          "phone": "+34600000007",
+          "erased_at": null
+        }
+      ],
+      "allergy_records": []
+    }
+  ]
+}

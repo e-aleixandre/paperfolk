@@ -14,49 +14,52 @@ const PNG = Buffer.from(
 // the tag, as a real `psql … READ ONLY` script would.
 const READER = `#!/usr/bin/env node
 const tag = process.argv[2];
-const reservas = [{ id: 31, estado: "booked", personas: 4 }];
-if (tag !== "S_0") reservas.push({ id: 32, estado: "booked", personas: 10 });
-process.stdout.write(JSON.stringify({ captured_at: new Date().toISOString(), cuentas: [{ id: "taberna-del-puerto", reservas }] }));
+const bookings = [{ id: 31, status: "booked", people: 4 }];
+if (tag !== "S_0") bookings.push({ id: 32, status: "booked", people: 10 });
+process.stdout.write(JSON.stringify({ captured_at: new Date().toISOString(), accounts: [{ id: "harbor-tavern", bookings }] }));
 `;
 
-const ACTA_FOR_KIT = {
+const REPORT_FOR_KIT = {
   version: 1,
-  fichas: [
+  sheets: [
     {
-      id: "F1",
-      resumen:
-        "Todo lo crítico funciona; el grupo de 10 necesitó el teléfono en la página pública.",
-      promesas: [
+      id: "C1",
+      summary: "Everything critical works; the group of 10 needed the phone on the public page.",
+      promises: [
         {
-          id: "F1.reserva-grupo",
-          estado: "tras_intervencion",
-          intervencion: {
-            tipo: "configuracion_entrega",
-            descripcion: "Rellenar el teléfono del local.",
+          id: "C1.group-booking",
+          state: "after_intervention",
+          intervention: {
+            type: "delivery_setup",
+            description: "Fill in the venue phone number.",
           },
-          evidencias: [
-            { tipo: "captura", ruta: "capturas/F1/grupo.png" },
+          evidence: [
+            { type: "screenshot", path: "screenshots/C1/group.png" },
             {
-              tipo: "diff",
-              de: "S_0",
-              a: "S_1",
-              cambio: "cuentas[id=taberna-del-puerto].reservas",
+              type: "diff",
+              from: "S_0",
+              to: "S_1",
+              change: "accounts[id=harbor-tavern].bookings",
             },
           ],
         },
         {
-          id: "F1.alergias",
-          estado: "verificada",
-          evidencias: [{ tipo: "snapshot", tag: "S_1", campo: "cuentas" }],
+          id: "C1.allergies",
+          state: "verified",
+          evidence: [{ type: "snapshot", tag: "S_1", field: "accounts" }],
         },
         {
-          id: "F1.sentar-movil",
-          estado: "verificada",
-          evidencias: [{ tipo: "captura", ruta: "capturas/F1/grupo.png" }],
+          id: "C1.seat-from-mobile",
+          state: "verified",
+          evidence: [{ type: "screenshot", path: "screenshots/C1/group.png" }],
         },
-        { id: "F1.avisos", estado: "no_ensayada", motivo: "Sin canal de mensajería en local." },
+        {
+          id: "C1.notifications",
+          state: "untested",
+          reason: "No messaging channel at the venue.",
+        },
       ],
-      veredicto_redactado: "entregar_con_ayuda",
+      written_verdict: "ship_with_help",
     },
   ],
 };
@@ -68,62 +71,62 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     expect(init.code).toBe(0);
     const dir = join(work, "paperfolk-rehearsal");
     for (const file of [
-      "ensayo.yaml",
-      "fichas/ficha-1.yaml",
+      "rehearsal.yaml",
+      "sheets/sheet-1.yaml",
       "snapshot.example.sh",
-      "apuestas.md",
+      "bets.md",
       "SKILL.md",
     ]) {
       expect(existsSync(join(dir, file)), file).toBe(true);
     }
-    expect(readFileSync(join(dir, "SKILL.md"), "utf8")).toContain("Fase 4 · Triaje escéptico");
+    expect(readFileSync(join(dir, "SKILL.md"), "utf8")).toContain("Phase 4 · Skeptical triage");
 
     writeFileSync(join(dir, "snapshot.sh"), READER, { mode: 0o755 });
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
     const s1 = paperfolk(dir, "snapshot", "S_1", "--diff", "S_0");
     expect(s1.code).toBe(0);
-    expect(s1.stdout).toContain("1 altas · 0 bajas · 0 cambios");
+    expect(s1.stdout).toContain("1 added · 0 removed · 0 changed");
     expect(readFileSync(join(dir, "snapshots/diff-S_0-S_1.txt"), "utf8")).toContain(
-      "+ cuentas[id=taberna-del-puerto].reservas[id=32] = {3 campos}",
+      "+ accounts[id=harbor-tavern].bookings[id=32] = {3 fields}",
     );
 
-    writeFileSync(join(dir, "acta.json"), JSON.stringify(ACTA_FOR_KIT));
+    writeFileSync(join(dir, "report.json"), JSON.stringify(REPORT_FOR_KIT));
     expect(paperfolk(dir, "check").stderr).toContain(
-      "la captura capturas/F1/grupo.png no existe o no es una imagen",
+      "screenshot screenshots/C1/group.png does not exist or is not a regular image",
     );
-    mkdirSync(join(dir, "capturas/F1"), { recursive: true });
-    writeFileSync(join(dir, "capturas/F1/grupo.png"), PNG);
+    mkdirSync(join(dir, "screenshots/C1"), { recursive: true });
+    writeFileSync(join(dir, "screenshots/C1/group.png"), PNG);
 
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(0);
-    expect(check.stdout).toContain("F1 · Taberna del Puerto: entregar_con_ayuda");
+    expect(check.stdout).toContain("C1 · Harbor Tavern: ship_with_help");
     expect(json(paperfolk(dir, "check", "--json"))).toMatchObject({
       ok: true,
       exit: 0,
-      fichas: [
+      sheets: [
         {
-          id: "F1",
-          veredicto: "entregar_con_ayuda",
-          condiciones: ["Rellenar el teléfono del local."],
+          id: "C1",
+          verdict: "ship_with_help",
+          conditions: ["Fill in the venue phone number."],
         },
       ],
     });
 
     const report = paperfolk(dir, "report");
     expect(report.code).toBe(0);
-    const page = readFileSync(join(dir, "acta.html"), "utf8");
-    expect(page).toContain("Se puede entregar 1 cliente; 1 necesita ayuda en la entrega");
-    expect(page).toContain('href="capturas/F1/grupo.png"');
+    const page = readFileSync(join(dir, "report.html"), "utf8");
+    expect(page).toContain("Ready to ship to 1 customer; 1 needs help with delivery");
+    expect(page).toContain('href="screenshots/C1/group.png"');
 
-    const out = join(work, "publicado", "acta.html");
-    mkdirSync(join(work, "publicado"));
+    const out = join(work, "published", "report.html");
+    mkdirSync(join(work, "published"));
     expect(
-      paperfolk(work, "report", "--dir", "paperfolk-rehearsal", "--out", "publicado/acta.html")
+      paperfolk(work, "report", "--dir", "paperfolk-rehearsal", "--out", "published/report.html")
         .code,
     ).toBe(0);
     expect(readFileSync(out, "utf8")).toContain(
-      'href="../paperfolk-rehearsal/capturas/F1/grupo.png"',
+      'href="../paperfolk-rehearsal/screenshots/C1/group.png"',
     );
   });
 });
@@ -131,17 +134,17 @@ describe("init → seal → snapshot --diff → check → report on the compiled
 describe("TableRim fixture: rescue, delivery setup and the over-reaction", () => {
   const dir = fixture("tablerim");
 
-  it("seals and takes S_0 → S_1 → S_1b (TRAS_INTERVENCION) → S_2", () => {
+  it("seals and takes S_0 → S_1 → S_1b (AFTER_INTERVENTION) → S_2", () => {
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_1", "--diff", "S_0").code).toBe(0);
     const rescue = paperfolk(dir, "snapshot", "S_1b", "--diff", "S_1", "--after-intervention");
-    expect(rescue.stdout).toContain("snapshots/S_1b.json · TRAS_INTERVENCION");
+    expect(rescue.stdout).toContain("snapshots/S_1b.json · AFTER_INTERVENTION");
     const meta = JSON.parse(readFileSync(join(dir, "snapshots/S_1b.json"), "utf8"));
     expect(meta).toMatchObject({
       tag: "S_1b",
       after_intervention: true,
-      marker: "TRAS_INTERVENCION",
+      marker: "AFTER_INTERVENTION",
     });
     expect(
       JSON.parse(readFileSync(join(dir, "snapshots/diff-S_1-S_1b.json"), "utf8"))
@@ -150,62 +153,62 @@ describe("TableRim fixture: rescue, delivery setup and the over-reaction", () =>
     expect(paperfolk(dir, "snapshot", "S_2", "--diff", "S_1b").code).toBe(0);
   });
 
-  it("rejects the written «no entregar» for F3 with the exact reason", () => {
+  it("rejects the written do_not_ship for C3 with the exact reason", () => {
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(2);
     expect(check.stderr).toContain(
-      "fichas[F3].veredicto_redactado: dice «no_entregar» pero las reglas dan «entregar_con_ayuda»: Rellenar el teléfono del local en Página pública antes de entregar",
+      `sheets[C3].written_verdict: says "do_not_ship" but the rules give "ship_with_help": Fill in the restaurant's phone number under Public page before shipping`,
     );
     expect(json(paperfolk(dir, "check", "--json"))).toMatchObject({ ok: false, exit: 2 });
     const report = paperfolk(dir, "report");
     expect(report.code).toBe(2);
-    expect(report.stderr).toContain("no genera un acta inválida");
-    expect(existsSync(join(dir, "acta.html"))).toBe(false);
+    expect(report.stderr).toContain("will not render an invalid report");
+    expect(existsSync(join(dir, "report.html"))).toBe(false);
   });
 
-  it("computes no_entregar for the rescued F1 and entregar_con_ayuda for F3", () => {
+  it("computes do_not_ship for the rescued C1 and ship_with_help for C3", () => {
     dropWrittenVerdicts(dir);
     const check = paperfolk(dir, "check", "--json");
     expect(check.code).toBe(1);
     expect(json(check)).toMatchObject({
       exit: 1,
-      fichas: [
-        { id: "F1", veredicto: "no_entregar" },
-        { id: "F3", veredicto: "entregar_con_ayuda" },
+      sheets: [
+        { id: "C1", verdict: "do_not_ship" },
+        { id: "C3", verdict: "ship_with_help" },
       ],
     });
     expect(paperfolk(dir, "report").code).toBe(0);
-    const page = readFileSync(join(dir, "acta.html"), "utf8");
-    expect(page).toContain("1 de 2 clientes no se puede entregar todavía");
-    expect(page).toContain("TRAS INTERVENCIÓN");
-    expect(page).toContain("No ensayado");
+    const page = readFileSync(join(dir, "report.html"), "utf8");
+    expect(page).toContain("Do not ship to 1 of 2 customers yet");
+    expect(page).toContain("AFTER INTERVENTION");
+    expect(page).toContain("Untested");
   });
 
-  it("detects a Brazo A edited after sealing, and a forced re-seal is traced", () => {
-    writeFileSync(join(dir, "brazo-a.md"), "# Brazo A reescrito tras ver los resultados\n");
+  it("detects an Arm A edited after sealing, and a forced re-seal is traced", () => {
+    writeFileSync(join(dir, "arm-a.md"), "# Arm A rewritten after seeing the results\n");
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(2);
-    expect(check.stderr).toContain("brazo-a.md cambió después de sellar");
+    expect(check.stderr).toContain("arm-a.md changed after sealing");
     expect(paperfolk(dir, "seal").code).toBe(2);
     const reseal = paperfolk(dir, "seal", "--force");
     expect(reseal.code).toBe(0);
-    expect(reseal.stderr).toContain("se vuelve a sellar con S_0, S_1, S_1b, S_2 ya tomados");
+    expect(reseal.stderr).toContain("re-sealing with S_0, S_1, S_1b, S_2 already taken");
     const again = paperfolk(dir, "check");
     expect(again.code).toBe(1);
     expect(again.stderr).toContain(
-      "aviso: se volvió a sellar con S_0, S_1, S_1b, S_2 ya tomados: brazo-a.md cambió después de sellar",
+      "notice: re-sealed with S_0, S_1, S_1b, S_2 already taken: arm-a.md changed after sealing",
     );
     expect(paperfolk(dir, "report").code).toBe(0);
-    expect(readFileSync(join(dir, "acta.html"), "utf8")).toContain("Avisos de integridad");
+    expect(readFileSync(join(dir, "report.html"), "utf8")).toContain("Integrity notices");
   });
 
-  it("turns F3 into sin_base_para_decidir when the messages promise is critical", () => {
-    const ficha = join(dir, "fichas/ficha-3.yaml");
-    writeFileSync(ficha, readFileSync(ficha, "utf8").replace("critica: false", "critica: true"));
+  it("turns C3 into insufficient_evidence when the messages promise is critical", () => {
+    const sheet = join(dir, "sheets/sheet-3.yaml");
+    writeFileSync(sheet, readFileSync(sheet, "utf8").replace("critical: false", "critical: true"));
     expect(paperfolk(dir, "seal", "--force").code).toBe(0);
     expect(json(paperfolk(dir, "check", "--json"))).toMatchObject({
       exit: 1,
-      fichas: [{ veredicto: "no_entregar" }, { id: "F3", veredicto: "sin_base_para_decidir" }],
+      sheets: [{ verdict: "do_not_ship" }, { id: "C3", verdict: "insufficient_evidence" }],
     });
   });
 });
@@ -213,14 +216,14 @@ describe("TableRim fixture: rescue, delivery setup and the over-reaction", () =>
 describe("BiteRim fixture: the soft verdict", () => {
   const dir = fixture("biterim");
 
-  it("rejects «entregar con ayuda» for F3 while its central promise was never rehearsed", () => {
+  it("rejects ship_with_help for C3 while its central promise was never rehearsed", () => {
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_1", "--diff", "S_0").code).toBe(0);
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(2);
     expect(check.stderr).toContain(
-      "fichas[F3].veredicto_redactado: dice «entregar_con_ayuda» pero las reglas dan «sin_base_para_decidir»",
+      'sheets[C3].written_verdict: says "ship_with_help" but the rules give "insufficient_evidence"',
     );
   });
 
@@ -229,25 +232,25 @@ describe("BiteRim fixture: the soft verdict", () => {
     const check = paperfolk(dir, "check", "--json");
     expect(check.code).toBe(3);
     expect(json(check)).toMatchObject({
-      fichas: [
-        { id: "F1", veredicto: "entregar_con_ayuda" },
-        { id: "F2", veredicto: "entregar" },
-        { id: "F3", veredicto: "sin_base_para_decidir" },
+      sheets: [
+        { id: "C1", verdict: "ship_with_help" },
+        { id: "C2", verdict: "ship" },
+        { id: "C3", verdict: "insufficient_evidence" },
       ],
     });
     expect(paperfolk(dir, "report").code).toBe(0);
   });
 
   it("refuses a finding whose screenshot is a symlink out of the rehearsal", () => {
-    const outside = join(tempDir(), "secreto.png");
+    const outside = join(tempDir(), "secret.png");
     writeFileSync(outside, PNG);
-    const shot = join(dir, "capturas/F3/17-carta-pendiente-publicar.png");
+    const shot = join(dir, "screenshots/C3/17-menu-pending-publish.png");
     rmSync(shot);
     symlinkSync(outside, shot);
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(2);
     expect(check.stderr).toContain(
-      "la captura capturas/F3/17-carta-pendiente-publicar.png no existe",
+      "screenshot screenshots/C3/17-menu-pending-publish.png does not exist",
     );
   });
 });

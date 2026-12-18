@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "sheets": [
+    {
+      "id": "C1",
+      "summary": "Without a base floor plan the account is stuck on “Loading the floor plan…”; Day 2 was only possible after support created the plan.",
+      "promises": [
+        {
+          "id": "C1.floor-plan",
+          "state": "after_intervention",
+          "intervention": {
+            "type": "rescue",
+            "description": "The stage manager created the floor plan, the dining room, 8 tables and 2 reservations through the official API.",
+            "blocked_by": "product"
+          },
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C1/05b-config-floor-plan-stuck.png"
+            },
+            {
+              "type": "snapshot",
+              "tag": "S_1",
+              "field": "accounts"
+            },
+            {
+              "type": "diff",
+              "from": "S_1",
+              "to": "S_1b",
+              "change": "accounts[id=oak-grill].floor_plans"
+            }
+          ]
+        },
+        {
+          "id": "C1.schedule",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "diff",
+              "from": "S_1b",
+              "to": "S_2",
+              "change": "accounts[id=oak-grill].services"
+            }
+          ],
+          "note": "The 19th keeps its previous schedule."
+        },
+        {
+          "id": "C1.crm",
+          "state": "failed",
+          "blocked_by": "product",
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C1/d2-16-customer-record.png"
+            },
+            {
+              "type": "code",
+              "ref": "web/src/ui/Pages.tsx:68-105"
+            }
+          ]
+        }
+      ],
+      "fix": {
+        "product": [
+          "Let the owner create the first floor plan from Settings → Floor plan.",
+          "Make the CRM editable (the PATCH API already exists)."
+        ],
+        "offer": [],
+        "delivery": [
+          "Until then, always onboard accounts with a base floor plan."
+        ]
+      },
+      "written_verdict": "do_not_ship"
+    },
+    {
+      "id": "C3",
+      "summary": "Allergies, rescheduling and GDPR erasure work; groups of 9+ need the restaurant's phone number on the public page.",
+      "promises": [
+        {
+          "id": "C3.group-9",
+          "state": "after_intervention",
+          "intervention": {
+            "type": "delivery_setup",
+            "description": "Fill in the restaurant's phone number under Public page before shipping."
+          },
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C3/14-mobile-group-9plus.png"
+            },
+            {
+              "type": "screenshot",
+              "path": "screenshots/C3/23-group-with-phone.png"
+            },
+            {
+              "type": "diff",
+              "from": "S_1b",
+              "to": "S_2",
+              "change": "accounts[id=harbor-tavern].info.phone"
+            }
+          ]
+        },
+        {
+          "id": "C3.allergies",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "diff",
+              "from": "S_0",
+              "to": "S_1",
+              "change": "accounts[id=harbor-tavern].allergy_records"
+            },
+            {
+              "type": "screenshot",
+              "path": "screenshots/C3/19-withdraw-allergies.png"
+            }
+          ]
+        },
+        {
+          "id": "C3.gdpr",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "diff",
+              "from": "S_1b",
+              "to": "S_2",
+              "change": "accounts[id=harbor-tavern].guests"
+            }
+          ]
+        },
+        {
+          "id": "C3.notifications",
+          "state": "untested",
+          "reason": "No messaging channel was configured: messages ended up “skipped”."
+        }
+      ],
+      "fix": {
+        "product": [
+          "Ask for confirmation before withdrawing allergies and allow undo."
+        ],
+        "offer": [],
+        "delivery": [
+          "Require the restaurant's phone number when onboarding."
+        ]
+      },
+      "written_verdict": "do_not_ship"
+    }
+  ],
+  "findings": [
+    {
+      "id": "H1",
+      "title": "Settings → Floor plan stays on “Loading the floor plan…” with 0 plans and does not let you create the first one",
+      "sheet": "C1",
+      "promise": "C1.floor-plan",
+      "area": "product",
+      "severity": "blocker",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C1/05b-config-floor-plan-stuck.png"
+        },
+        {
+          "type": "snapshot",
+          "tag": "S_1",
+          "field": "accounts"
+        },
+        {
+          "type": "code",
+          "ref": "web/src/ui/config/FloorPlan.tsx:31-40"
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "title": "An account with no tables shows “Waitlist” at all hours on the public page",
+      "sheet": "C1",
+      "promise": "C1.floor-plan",
+      "area": "product",
+      "severity": "blocker",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C1/11-mobile-waitlist.png"
+        }
+      ]
+    },
+    {
+      "id": "H3",
+      "title": "The CRM is read-only: no tags, no VIP notes, no “+ New customer”",
+      "sheet": "C1",
+      "promise": "C1.crm",
+      "area": "product",
+      "severity": "blocker",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C1/d2-16-customer-record.png"
+        },
+        {
+          "type": "code",
+          "ref": "web/src/ui/Pages.tsx:68-105"
+        }
+      ]
+    },
+    {
+      "id": "H4",
+      "title": "The table is labeled “Table Table 9” when the label already says “Table”",
+      "sheet": "C1",
+      "area": "product",
+      "severity": "friction",
+      "after_intervention": true,
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C1/d2-10-table-table-9.png"
+        },
+        {
+          "type": "code",
+          "ref": "web/src/ui/config/FloorPlan.tsx:128"
+        }
+      ]
+    },
+    {
+      "id": "H5",
+      "title": "Without a phone number, a group of 9+ hits a dead end",
+      "sheet": "C3",
+      "promise": "C3.group-9",
+      "area": "delivery",
+      "severity": "blocker",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C3/14-mobile-group-9plus.png"
+        },
+        {
+          "type": "code",
+          "ref": "web/src/public/BookingFlow.tsx:58"
+        },
+        {
+          "type": "code",
+          "ref": "web/src/public/BookingFlow.tsx:327"
+        }
+      ]
+    },
+    {
+      "id": "H6",
+      "title": "Withdrawing allergies is a single tap, with no confirmation or undo",
+      "sheet": "C3",
+      "promise": "C3.allergies",
+      "area": "product",
+      "severity": "friction",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C3/19-withdraw-allergies.png"
+        },
+        {
+          "type": "code",
+          "ref": "web/src/public/Page.tsx:122-147"
+        }
+      ]
+    }
+  ],
+  "dismissed": [
+    {
+      "title": "“Place unpositioned” overlaps table 9 on table 4",
+      "type": "false_positive",
+      "sheet": "C1",
+      "reason": "The DB gives x 400–470 and 480–620: they are adjacent, not overlapping."
+    },
+    {
+      "title": "Notices saying “arrives 222 min early”",
+      "type": "environment_artifact",
+      "reason": "The rehearsal ran at 09:45, outside service hours."
+    },
+    {
+      "title": "The mobile floor plan does not refresh live",
+      "type": "unconfirmed",
+      "reason": "Plausible cause, not demonstrated: the stream must be instrumented before asserting it."
+    }
+  ],
+  "untested": [
+    {
+      "text": "Offline-first tablet and sync queue",
+      "reason": "No tablet was paired as a device and the network was never cut."
+    },
+    {
+      "text": "No-show at real time",
+      "reason": "The rehearsal ran outside service hours."
+    }
+  ]
+}

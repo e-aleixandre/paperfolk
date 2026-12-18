@@ -1,0 +1,17 @@
+version: 1
+product:
+  name: TableRim
+  revision: main@ccccda0
+  url: http://127.0.0.1:3910
+  repo: ../tablerim-repo
+timezone: Europe/Madrid
+owner: Product owner
+snapshot:
+  command: ["node", "reader.mjs"]
+  timeout_seconds: 20
+  format: json
+  read_only: true
+  read_only_how: Reads frozen state files; writes nothing.
+  ignore_fields: [captured_at]
+teardown:
+  - Nothing to tear down (synthetic fixture).

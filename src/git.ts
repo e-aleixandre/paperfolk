@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { avisosRepo, type EstadoRepo } from "./core/integridad.js";
-import type { Ensayo } from "./core/schemas.js";
+import { type RepoState, repoNotices } from "./core/integrity.js";
+import type { Rehearsal } from "./core/schemas.js";
 import { codeOf } from "./fsx.js";
 
 // Read-only look at the product checkouts: HEAD and uncommitted files. A
@@ -24,41 +24,41 @@ function git(cwd: string, args: ReadonlyArray<string>): string {
   });
 }
 
-export function estadoRepo(path: string): EstadoRepo {
+export function repoState(path: string): RepoState {
   let top: string;
   try {
     top = git(path, ["rev-parse", "--show-toplevel"]).trim();
   } catch (error) {
-    return codeOf(error) === "ENOENT" ? { git: false, sinBinario: true } : { git: false };
+    return codeOf(error) === "ENOENT" ? { git: false, noBinary: true } : { git: false };
   }
   try {
     const isTop = realpathSync(top) === realpathSync(path);
     if (!isTop && git(path, ["ls-files", "--", "."]).trim() === "") return { git: false };
     const head = git(path, ["rev-parse", "HEAD"]).trim();
     const status = git(path, ["status", "--porcelain", "--untracked-files=no", "--", "."]);
-    return { git: true, head, sucios: status.split("\n").filter((line) => line !== "").length };
+    return { git: true, head, dirty: status.split("\n").filter((line) => line !== "").length };
   } catch {
     return { git: false };
   }
 }
 
-/** The declared checkouts, by the name code paths use («backend», or the repo path). */
-export function reposDe(ensayo: Ensayo): Array<{ nombre: string; ruta: string }> {
-  const { repo, repos } = ensayo.producto;
+/** The declared checkouts, by the name code references use ("backend", or the repo path). */
+export function reposOf(rehearsal: Rehearsal): Array<{ name: string; path: string }> {
+  const { repo, repos } = rehearsal.product;
   if (repos !== undefined) {
-    return Object.entries(repos).map(([nombre, ruta]) => ({
-      nombre: `producto.repos.${nombre}`,
-      ruta,
+    return Object.entries(repos).map(([name, path]) => ({
+      name: `product.repos.${name}`,
+      path,
     }));
   }
-  return repo === undefined ? [] : [{ nombre: `producto.repo (${repo})`, ruta: repo }];
+  return repo === undefined ? [] : [{ name: `product.repo (${repo})`, path: repo }];
 }
 
 /** Notices about every declared checkout of the rehearsal in `dir`. */
-export function avisosCheckouts(dir: string, ensayo: Ensayo): string[] {
+export function checkoutNotices(dir: string, rehearsal: Rehearsal): string[] {
   // A missing checkout is reported by the code evidence that cites it.
-  return reposDe(ensayo)
-    .map(({ nombre, ruta }) => ({ nombre, path: resolve(dir, ruta) }))
+  return reposOf(rehearsal)
+    .map(({ name, path }) => ({ name, path: resolve(dir, path) }))
     .filter(({ path }) => existsSync(path))
-    .flatMap(({ nombre, path }) => avisosRepo(nombre, ensayo.producto.revision, estadoRepo(path)));
+    .flatMap(({ name, path }) => repoNotices(name, rehearsal.product.revision, repoState(path)));
 }

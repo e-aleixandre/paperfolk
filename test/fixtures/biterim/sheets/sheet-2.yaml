@@ -1,0 +1,17 @@
+version: 1
+id: C2
+customer: Nomad Bistro
+profile: Preloaded · 15 dishes and 2 menus
+starting_point: Lunch and dinner menus already published.
+roles:
+  - role: manager
+    device: desktop
+promises:
+  - id: C2.team
+    text: Invites their floor team with floor permissions.
+    critical: true
+  - id: C2.sold-out
+    text: Marks items sold out live and the QR reflects it.
+    critical: true
+day_1:
+  - "Invite your waitress and mark the octopus as sold out."

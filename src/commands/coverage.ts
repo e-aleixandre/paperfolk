@@ -2,17 +2,23 @@ import { realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { type Cobertura, cobertura, type Ensayado, huecos, porcentaje } from "../core/coverage.js";
+import {
+  type Coverage,
+  computeCoverage,
+  gaps,
+  percent,
+  type RehearsalRun,
+} from "../core/coverage.js";
+import { renderCoverage, STATE_LABEL } from "../core/coverage-html.js";
 import { formatProblem, parseWith } from "../core/issues.js";
-import { ESTADO_LABEL, renderMapa } from "../core/mapa-html.js";
-import { type Mapa, MapaSchema } from "../core/schemas.js";
+import { type ProductMap, ProductMapSchema } from "../core/schemas.js";
 import { codeOf, isRegularInside, UsageError, writeAtomic } from "../fsx.js";
 import { EXIT, type Io, VERSION } from "../io.js";
 import { runCheck } from "./check.js";
 
 // paperfolk coverage: re-judges every rehearsal folder given in --runs with
 // the same rules as check, refuses any that does not pass, and adds their
-// promises up against mapa.yaml. It writes mapa.html and nothing else.
+// promises up against map.yaml. It writes coverage.html and nothing else.
 
 export type CoverageArgs = {
   readonly map: string;
@@ -21,99 +27,101 @@ export type CoverageArgs = {
   readonly json: boolean;
 };
 
-async function loadMapa(path: string, shown: string): Promise<Mapa> {
+async function loadMap(path: string, shown: string): Promise<ProductMap> {
   let value: unknown;
   try {
     value = parseYaml(await readFile(path, "utf8"));
   } catch (error) {
-    if (codeOf(error) === "ENOENT") throw new UsageError([`${shown}: no existe`]);
+    if (codeOf(error) === "ENOENT") throw new UsageError([`${shown}: does not exist`]);
     const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
-    throw new UsageError([`${shown}: no se puede leer (${reason})`]);
+    throw new UsageError([`${shown}: cannot read (${reason})`]);
   }
-  const parsed = parseWith(MapaSchema, value, shown);
-  if (!parsed.ok) throw new UsageError(parsed.problemas.map(formatProblem));
+  const parsed = parseWith(ProductMapSchema, value, shown);
+  if (!parsed.ok) throw new UsageError(parsed.problems.map(formatProblem));
   return parsed.value;
 }
 
-// Link an acta.html only when it was generated after the acta.json it shows.
-function currentActa(dir: string): boolean {
-  if (!isRegularInside(dir, "acta.html")) return false;
-  return statSync(join(dir, "acta.html")).mtimeMs >= statSync(join(dir, "acta.json")).mtimeMs;
+// Link report.html only when it was generated after the report.json it shows.
+function currentReport(dir: string): boolean {
+  if (!isRegularInside(dir, "report.html")) return false;
+  return statSync(join(dir, "report.html")).mtimeMs >= statSync(join(dir, "report.json")).mtimeMs;
 }
 
-async function loadRun(dir: string, shown: string, out: string): Promise<Ensayado> {
+async function loadRun(dir: string, shown: string, out: string): Promise<RehearsalRun> {
   let checked: Awaited<ReturnType<typeof runCheck>>;
   try {
     checked = await runCheck(dir);
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     throw new UsageError([
-      `${shown}: el ensayo no pasa paperfolk check`,
+      `${shown}: the rehearsal does not pass paperfolk check`,
       ...error.lines.map((l) => `  ${l}`),
     ]);
   }
-  const { rehearsal, result } = checked;
+  const { loaded, result } = checked;
   if (!result.ok) {
     throw new UsageError([
-      `${shown}: acta inválida (${result.problemas.length} problema(s)); corrígela con paperfolk check`,
-      ...result.problemas.map((p) => `  ${formatProblem(p)}`),
+      `${shown}: invalid report (${result.problems.length} problem(s)); fix it with paperfolk check`,
+      ...result.problems.map((p) => `  ${formatProblem(p)}`),
     ]);
   }
-  const acta = currentActa(dir)
-    ? relative(dirname(out), join(dir, "acta.html")).split(sep).join("/")
+  const report = currentReport(dir)
+    ? relative(dirname(out), join(dir, "report.html")).split(sep).join("/")
     : null;
-  const { revision } = rehearsal.ensayo.producto;
-  return { nombre: shown, revision, fichas: result.fichas, acta, avisos: result.avisos };
+  const { revision } = loaded.rehearsal.product;
+  return { name: shown, revision, sheets: result.sheets, report, notices: result.notices };
 }
 
-function printSummary(c: Extract<Cobertura, { ok: true }>, out: string, io: Io): void {
-  const { resumen } = c;
-  const p = (n: number) => `${porcentaje(n, resumen)} %`;
+function printSummary(c: Extract<Coverage, { ok: true }>, out: string, io: Io): void {
+  const { summary } = c;
+  const p = (n: number) => `${percent(n, summary)} %`;
   io.out(
-    `${c.mapa.producto} · ${c.ensayos.length} ensayo(s) · ${resumen.total} capacidades (${resumen.aplicables} ensayables)`,
+    `${c.map.product} · ${c.rehearsals.length} rehearsal(s) · ${summary.total} capabilities (${summary.applicable} testable)`,
   );
-  io.out(`  cubiertas:   ${p(resumen.cubiertas)} (${resumen.cubiertas})`);
-  io.out(`  verificadas: ${p(resumen.porEstado.verificada)} (${resumen.porEstado.verificada})`);
-  const fallidas = porcentaje(resumen.porEstado.fallida, resumen, true);
-  io.out(`  fallidas:    ${fallidas} % (${resumen.porEstado.fallida})`);
+  io.out(`  covered:  ${p(summary.covered)} (${summary.covered})`);
+  io.out(`  verified: ${p(summary.byState.verified)} (${summary.byState.verified})`);
+  const failed = percent(summary.byState.failed, summary, true);
+  io.out(`  failed:   ${failed} % (${summary.byState.failed})`);
   io.out(
-    `  parciales o tras intervención: ${resumen.porEstado.parcial + resumen.porEstado.tras_intervencion} · no ensayables: ${resumen.porEstado.no_ensayable}`,
+    `  partial or after intervention: ${summary.byState.partial + summary.byState.after_intervention} · not testable: ${summary.byState.not_testable}`,
   );
-  const open = huecos(c.capacidades);
-  io.out(open.length === 0 ? "Sin huecos pendientes." : `Huecos pendientes (${open.length}):`);
-  for (const h of open) {
+  const open = gaps(c.capabilities);
+  io.out(open.length === 0 ? "No open gaps." : `Open gaps (${open.length}):`);
+  for (const gap of open) {
     io.out(
-      `  ${ESTADO_LABEL[h.estado].toLowerCase()} · ${h.capacidad.id}${h.capacidad.critica ? " · crítica" : ""} · ${h.capacidad.titulo}`,
+      `  ${STATE_LABEL[gap.state].toLowerCase()} · ${gap.capability.id}${gap.capability.critical ? " · critical" : ""} · ${gap.capability.title}`,
     );
   }
-  for (const aviso of c.avisos) io.err(`aviso: ${aviso}`);
+  for (const notice of c.notices) io.err(`notice: ${notice}`);
   io.out(relative(io.cwd, out) || out);
 }
 
-function asJson(c: Extract<Cobertura, { ok: true }>) {
+function asJson(c: Extract<Coverage, { ok: true }>) {
   return {
     ok: true,
-    producto: c.mapa.producto,
-    resumen: {
-      ...c.resumen,
-      pct_cubiertas: porcentaje(c.resumen.cubiertas, c.resumen),
-      pct_verificadas: porcentaje(c.resumen.porEstado.verificada, c.resumen),
-      pct_fallidas: porcentaje(c.resumen.porEstado.fallida, c.resumen, true),
+    product: c.map.product,
+    summary: {
+      total: c.summary.total,
+      applicable: c.summary.applicable,
+      covered: c.summary.covered,
+      by_state: c.summary.byState,
+      pct_covered: percent(c.summary.covered, c.summary),
+      pct_verified: percent(c.summary.byState.verified, c.summary),
+      pct_failed: percent(c.summary.byState.failed, c.summary, true),
     },
-    capacidades: c.capacidades.map((x) => ({
-      id: x.capacidad.id,
-      estado: x.estado,
-      conflicto: x.conflicto,
-      intentos: x.intentos,
+    capabilities: c.capabilities.map((x) => ({
+      id: x.capability.id,
+      state: x.state,
+      conflict: x.conflict,
+      attempts: x.attempts,
     })),
-    huecos: huecos(c.capacidades).map((x) => x.capacidad.id),
-    avisos: c.avisos,
+    gaps: gaps(c.capabilities).map((x) => x.capability.id),
+    notices: c.notices,
   };
 }
 
 function uniqueRuns(args: CoverageArgs, io: Io): Array<{ dir: string; shown: string }> {
-  if (args.runs.length === 0)
-    throw new UsageError(["--runs necesita al menos una carpeta de ensayo"]);
+  if (args.runs.length === 0) throw new UsageError(["--runs needs at least one rehearsal folder"]);
   const seen = new Map<string, string>();
   return args.runs.map((run) => {
     const dir = resolve(io.cwd, run);
@@ -122,11 +130,13 @@ function uniqueRuns(args: CoverageArgs, io: Io): Array<{ dir: string; shown: str
     try {
       real = realpathSync(dir);
     } catch {
-      throw new UsageError([`${shown}: no existe`]);
+      throw new UsageError([`${shown}: does not exist`]);
     }
     const twin = seen.get(real);
     if (twin !== undefined)
-      throw new UsageError([`${shown} es el mismo ensayo que ${twin}: se contaría dos veces`]);
+      throw new UsageError([
+        `${shown} is the same rehearsal as ${twin}: it would be counted twice`,
+      ]);
     seen.set(real, shown);
     return { dir, shown };
   });
@@ -134,23 +144,23 @@ function uniqueRuns(args: CoverageArgs, io: Io): Array<{ dir: string; shown: str
 
 export async function coverageCommand(args: CoverageArgs, io: Io): Promise<number> {
   const mapPath = resolve(io.cwd, args.map);
-  const out = resolve(io.cwd, args.out ?? join(dirname(mapPath), "mapa.html"));
-  if (!out.endsWith(".html")) throw new UsageError(["--out tiene que ser un archivo .html"]);
-  const mapa = await loadMapa(mapPath, relative(io.cwd, mapPath) || mapPath);
-  const ensayos: Ensayado[] = [];
-  for (const run of uniqueRuns(args, io)) ensayos.push(await loadRun(run.dir, run.shown, out));
-  const result = cobertura(mapa, ensayos);
+  const out = resolve(io.cwd, args.out ?? join(dirname(mapPath), "coverage.html"));
+  if (!out.endsWith(".html")) throw new UsageError(["--out must be an .html file"]);
+  const map = await loadMap(mapPath, relative(io.cwd, mapPath) || mapPath);
+  const rehearsals: RehearsalRun[] = [];
+  for (const run of uniqueRuns(args, io)) rehearsals.push(await loadRun(run.dir, run.shown, out));
+  const result = computeCoverage(map, rehearsals);
   if (!result.ok) {
     throw new UsageError([
-      `cobertura inválida: ${result.problemas.length} problema(s)`,
-      ...result.problemas.map((p) => `  ${formatProblem(p)}`),
+      `invalid coverage: ${result.problems.length} problem(s)`,
+      ...result.problems.map((p) => `  ${formatProblem(p)}`),
     ]);
   }
-  const page = renderMapa({ cobertura: result, version: VERSION });
+  const page = renderCoverage({ coverage: result, version: VERSION });
   try {
     await writeAtomic(out, page);
   } catch (error) {
-    throw new UsageError([`no se puede escribir ${out} (${codeOf(error)})`]);
+    throw new UsageError([`cannot write ${out} (${codeOf(error)})`]);
   }
   if (args.json) {
     io.out(JSON.stringify(asJson(result), null, 2));

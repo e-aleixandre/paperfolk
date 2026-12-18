@@ -1,0 +1,70 @@
+{
+  "captured_at": "2026-12-18T08:52:00Z",
+  "accounts": [
+    {
+      "id": "oak-grill",
+      "floor_plans": [],
+      "services": [
+        {
+          "id": 1,
+          "name": "Lunch",
+          "from": "13:00",
+          "to": "15:30"
+        },
+        {
+          "id": 2,
+          "name": "Dinner",
+          "from": "20:00",
+          "to": "23:00"
+        }
+      ],
+      "tables": [],
+      "reservations": [],
+      "guests": []
+    },
+    {
+      "id": "harbor-tavern",
+      "info": {
+        "phone": null
+      },
+      "floor_plans": [
+        {
+          "id": 1,
+          "name": "Main room"
+        }
+      ],
+      "reservations": [
+        {
+          "id": 31,
+          "status": "booked",
+          "covers": 4,
+          "guest": 7
+        },
+        {
+          "id": 32,
+          "status": "booked",
+          "covers": 2,
+          "guest": 7
+        }
+      ],
+      "guests": [
+        {
+          "id": 7,
+          "name": "Elena Navarro",
+          "phone": "+34600000007",
+          "erased_at": null
+        }
+      ],
+      "allergy_records": [
+        {
+          "id": 1,
+          "guest": 7,
+          "allergens": [
+            "shellfish"
+          ],
+          "consent": "given"
+        }
+      ]
+    }
+  ]
+}

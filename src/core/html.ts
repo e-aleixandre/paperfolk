@@ -1,4 +1,4 @@
-// Safe HTML for the acta, rescued from v1. Every value interpolated with
+// Safe HTML for the report, rescued from v1. Every value interpolated with
 // html`` is escaped unless it is itself the result of html``, so text from
 // the record (customer names, findings, paths) can only ever become text,
 // never markup, attributes or script.
@@ -42,11 +42,11 @@ export const EMPTY: Html = { html: "" };
 export const trusted = (markup: string): Html => ({ html: markup });
 
 /**
- * Link from the acta to a file of the rehearsal. `base` is the relative path
- * from the acta's folder to the rehearsal folder; every segment is
+ * Link from the report to a file of the rehearsal. `base` is the relative path
+ * from the report's folder to the rehearsal folder; every segment is
  * percent-encoded, so no scheme (javascript:, data:) can ever be formed.
  */
-export function hrefTo(base: string, ruta: string): string {
-  const segments = [...base.split("/"), ...ruta.split("/")].filter((s) => s !== "" && s !== ".");
+export function hrefTo(base: string, path: string): string {
+  const segments = [...base.split("/"), ...path.split("/")].filter((s) => s !== "" && s !== ".");
   return segments.map((s) => (s === ".." ? s : encodeURIComponent(s))).join("/");
 }

@@ -1,0 +1,285 @@
+import type { EvaluatedSheet } from "./check.js";
+import { untestedTwin } from "./coherence.js";
+import { EMPTY, type Html, hrefTo, html, trusted } from "./html.js";
+import { type Priority, priorities } from "./priorities.js";
+import { LOGO_MARK, REPORT_CSS } from "./report-css.js";
+import type { Area, Evidence, PromiseRecord, Rehearsal, Report, Seal, Verdict } from "./schemas.js";
+import { VERDICTS } from "./schemas.js";
+
+// report.html: one self-contained page per rehearsal. Same report, same bytes:
+// the only date printed is the seal's, and nothing is fetched (strict CSP,
+// no script, no remote fonts or images; the logo is inline SVG).
+
+export type ReportModel = {
+  readonly rehearsal: Rehearsal;
+  readonly seal: Seal;
+  readonly report: Report;
+  readonly sheets: ReadonlyArray<EvaluatedSheet>;
+  readonly notices: ReadonlyArray<string>;
+  /** Relative path from the report's folder to the rehearsal folder ("" when the same). */
+  readonly base: string;
+  readonly version: string;
+};
+
+const CSP =
+  "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+
+export const VERDICT_LABEL: Readonly<Record<Verdict, string>> = {
+  ship: "Ship",
+  ship_with_help: "Ship with help",
+  do_not_ship: "Do not ship",
+  insufficient_evidence: "Insufficient evidence",
+};
+
+function stateLabel(record: PromiseRecord): string {
+  switch (record.state) {
+    case "verified":
+      return "Verified";
+    case "failed":
+      return `Failed · ${record.blocked_by}`;
+    case "after_intervention":
+      return record.intervention.type === "rescue" ? "Rescued" : "After setup";
+    case "untested":
+      return "Untested";
+  }
+}
+
+const AREA_LABEL: Readonly<Record<Area, string>> = {
+  product: "Product",
+  offer: "Offer",
+  delivery: "Delivery",
+};
+
+const DISMISSED_LABEL = {
+  environment_artifact: "Environment artifact",
+  false_positive: "False positive",
+  unconfirmed: "Unconfirmed",
+} as const;
+
+const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+
+/** The headline answers the question of the rehearsal with the worst verdict first. */
+export function headline(verdicts: ReadonlyArray<Verdict>): string {
+  const total = verdicts.length;
+  const n = (v: Verdict) => verdicts.filter((x) => x === v).length;
+  const customers = `${total} ${plural(total, "customer", "customers")}`;
+  if (n("do_not_ship") > 0) {
+    const k = n("do_not_ship");
+    return `Do not ship to ${k} of ${customers} yet`;
+  }
+  if (n("insufficient_evidence") > 0) {
+    return `Not enough evidence to decide on ${n("insufficient_evidence")} of ${customers}`;
+  }
+  if (n("ship_with_help") > 0) {
+    const k = n("ship_with_help");
+    return `Ready to ship to ${customers}; ${k} ${plural(k, "needs", "need")} help with delivery`;
+  }
+  return `Ready to ship to ${customers}, as far as the rehearsal went`;
+}
+
+export function worst(verdicts: ReadonlyArray<Verdict>): Verdict {
+  const order: ReadonlyArray<Verdict> = [
+    "do_not_ship",
+    "insufficient_evidence",
+    "ship_with_help",
+    "ship",
+  ];
+  return order.find((v) => verdicts.includes(v)) ?? "ship";
+}
+
+const basename = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
+// Full labels in the findings list; short ones under each promise.
+function evidenceLink(e: Evidence, base: string, short = false): Html {
+  switch (e.type) {
+    case "screenshot":
+      return html`<a href="${hrefTo(base, e.path)}">${short ? basename(e.path) : `screenshot ${e.path}`}</a>`;
+    case "snapshot": {
+      const label = e.field === undefined || short ? e.tag : `${e.tag} · ${e.field}`;
+      return html`<a href="${hrefTo(base, `snapshots/${e.tag}.json`)}">state ${label}</a>`;
+    }
+    case "diff": {
+      const label = `${e.from} → ${e.to}${e.change === undefined || short ? "" : ` · ${e.change}`}`;
+      return html`<a href="${hrefTo(base, `snapshots/diff-${e.from}-${e.to}.txt`)}">diff ${label}</a>`;
+    }
+    case "code":
+      return html`<code>${short ? basename(e.ref) : e.ref}</code>`;
+  }
+}
+
+const items = (list: ReadonlyArray<string>): Html[] => list.map((text) => html`<li>${text}</li>`);
+
+// The reasons, worst level first: the first group is the one that decides.
+function verdictCell(sheet: EvaluatedSheet): Html {
+  const { verdict, blockers, insufficient, conditions } = sheet.computed;
+  const group = (list: ReadonlyArray<string>, label: string): Html =>
+    list.length === 0
+      ? EMPTY
+      : html`<p class="level">${label}</p><ul class="reasons">${items(list)}</ul>`;
+  const cond =
+    conditions.length === 0
+      ? EMPTY
+      : html`<div class="cond"><strong>Delivery condition</strong><ul>${items(conditions)}</ul></div>`;
+  const insufficientLabel = blockers.length === 0 ? "Decides" : "Also, not enough evidence";
+  return html`<td data-l="Verdict"><span class="stamp ${verdict}">${VERDICT_LABEL[verdict]}</span>${group(blockers, "Decides")}${group(insufficient, insufficientLabel)}${cond}</td>`;
+}
+
+function promisesCell(sheet: EvaluatedSheet, base: string): Html {
+  const rows = sheet.outcomes.map(({ promise, record }) => {
+    const ev =
+      record.state === "untested"
+        ? EMPTY
+        : html`<span class="ev">${record.evidence.map((e) => evidenceLink(e, base, true))}</span>`;
+    const crit = promise.critical ? html` <span class="crit">· critical</span>` : EMPTY;
+    const tag =
+      record.state === "after_intervention"
+        ? html`<span class="tag">AFTER INTERVENTION</span>`
+        : EMPTY;
+    return html`<li><span class="pstate ${record.state}">${stateLabel(record)}</span><span>${promise.text}${crit}${tag}${ev}</span></li>`;
+  });
+  return html`<td data-l="Promises"><ul class="promises">${rows}</ul></td>`;
+}
+
+function fixCell(sheet: EvaluatedSheet): Html {
+  const areas = (["product", "offer", "delivery"] as const).filter(
+    (area) => sheet.report.fix[area].length > 0,
+  );
+  if (areas.length === 0) {
+    return html`<td data-l="What to fix"><span class="none">Nothing to fix as far as the rehearsal went</span></td>`;
+  }
+  const blocks = areas.map(
+    (area) => html`<dt>${AREA_LABEL[area]}</dt><dd><ul>${items(sheet.report.fix[area])}</ul></dd>`,
+  );
+  return html`<td data-l="What to fix"><dl class="fix">${blocks}</dl></td>`;
+}
+
+function sheetRow(entry: EvaluatedSheet, base: string): Html {
+  const { sheet } = entry;
+  return html`<tr><th scope="row">${sheet.customer}<small>${sheet.id} · ${sheet.profile}</small><p>${entry.report.summary}</p></th>${verdictCell(entry)}${promisesCell(entry, base)}${fixCell(entry)}</tr>`;
+}
+
+function sheetsTable(model: ReportModel): Html {
+  return html`<h2 class="sec" id="customers">One customer per row</h2>
+<div class="tablewrap"><table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>
+<thead><tr><th scope="col">Customer</th><th scope="col">Computed verdict</th><th scope="col">Promises sold</th><th scope="col">What to fix</th></tr></thead>
+<tbody>${model.sheets.map((entry) => sheetRow(entry, model.base))}</tbody></table></div>`;
+}
+
+function finding(h: Report["findings"][number], n: number, base: string): Html {
+  const tag = h.after_intervention ? html`<span class="tag">AFTER INTERVENTION</span>` : EMPTY;
+  const ev = h.evidence.map((e) => evidenceLink(e, base));
+  return html`<li><span class="num">${n}</span><div><strong>${h.title}</strong><span class="sub">${h.sheet} · ${AREA_LABEL[h.area]}${h.promise === undefined ? "" : ` · ${h.promise}`}</span>${tag}<div class="ev">${ev}</div></div></li>`;
+}
+
+// Blocking findings stay in view; frictions fold away under a native
+// <details>, so the page stays short without any script.
+function findings(model: ReportModel): Html {
+  const list = model.report.findings;
+  if (list.length === 0) {
+    return html`<h2 class="sec" id="findings">Confirmed findings</h2><p class="empty">The rehearsal confirmed no findings.</p>`;
+  }
+  const blockers = list.filter((h) => h.severity === "blocker");
+  const frictions = list.filter((h) => h.severity === "friction");
+  const shown = blockers.map((h, i) => finding(h, i + 1, model.base));
+  const folded = frictions.map((h, i) => finding(h, blockers.length + i + 1, model.base));
+  const top =
+    blockers.length === 0
+      ? html`<p class="empty">No finding blocks a promise.</p>`
+      : html`<ol class="findings">${shown}</ol>`;
+  const rest =
+    frictions.length === 0
+      ? EMPTY
+      : html`<details class="folded"><summary>${frictions.length} ${plural(frictions.length, "friction", "frictions")} (they cost effort, but the promise is kept)</summary><ol class="findings">${folded}</ol></details>`;
+  return html`<h2 class="sec" id="findings">Confirmed findings · ${blockers.length} ${plural(blockers.length, "blocker", "blockers")}</h2>${top}${rest}`;
+}
+
+function dismissed(model: ReportModel): Html {
+  const list = model.report.dismissed;
+  if (list.length === 0) {
+    return html`<section><h2 class="sec" id="dismissed">Dismissed</h2><p class="empty">Nothing was dismissed.</p></section>`;
+  }
+  const body = html`<ul class="list">${list.map((d) => html`<li><strong>${d.title}</strong><small>${DISMISSED_LABEL[d.type]}${d.sheet === undefined ? "" : ` · ${d.sheet}`} — ${d.reason}</small></li>`)}</ul>`;
+  return html`<section><h2 class="sec" id="dismissed">Dismissed</h2><details class="folded"><summary>${list.length} dismissed ${plural(list.length, "candidate", "candidates")} (they do not raise the verdict)</summary>${body}</details></section>`;
+}
+
+function untested(model: ReportModel): Html {
+  const fromPromises = model.sheets.flatMap((entry) =>
+    entry.outcomes.flatMap(({ promise, record }) =>
+      record.state === "untested"
+        ? [{ text: promise.text, reason: record.reason, sheet: entry.sheet.id }]
+        : [],
+    ),
+  );
+  const extra = model.report.untested.filter((n) => untestedTwin(n, model.sheets) === undefined);
+  const list = [...fromPromises, ...extra];
+  const body =
+    list.length === 0
+      ? html`<p class="empty">The stage manager declared nothing untested. A rehearsal never covers everything: whatever is not in the sheets has not been tried.</p>`
+      : html`<ul class="list untested-list">${list.map((n) => html`<li><strong>${n.text}</strong><small>${n.sheet === undefined ? "" : `${n.sheet} · `}${n.reason}</small></li>`)}</ul>`;
+  return html`<section><h2 class="sec" id="untested">Untested</h2>${body}</section>`;
+}
+
+function titleBlock(model: ReportModel): Html {
+  const { product } = model.rehearsal;
+  const sealed = `${model.seal.sealed_at.slice(0, 16).replace("T", " ")} UTC`;
+  return html`<header class="titleblock"><div class="brand">${trusted(LOGO_MARK)}<strong>Paperfolk</strong><span>Launch report</span></div>
+<dl><div><dt>Product</dt><dd>${product.name}</dd></div><div><dt>Revision</dt><dd>${product.revision}</dd></div><div><dt>Sealed</dt><dd>${sealed}</dd></div><div><dt>Customers</dt><dd>${model.sheets.length}</dd></div></dl></header>`;
+}
+
+const LEVEL_LABEL: Readonly<Record<Priority["level"], string>> = {
+  do_not_ship: "Blocks",
+  insufficient_evidence: "Insufficient evidence",
+  ship_with_help: "At delivery",
+};
+
+const MAX_PRIORITIES = 5;
+
+function first(model: ReportModel): Html {
+  const all = priorities(model.sheets, model.report.findings);
+  if (all.length === 0) {
+    return html`<section class="first" aria-labelledby="first"><h2 id="first">Fix first</h2><p class="none">Nothing blocks shipping as far as the rehearsal went.</p></section>`;
+  }
+  const rows = all.slice(0, MAX_PRIORITIES).map((p) => {
+    const where = [p.sheets.join(", "), p.area === null ? "" : AREA_LABEL[p.area], p.promise ?? ""]
+      .filter((part) => part !== "")
+      .join(" · ");
+    return html`<li><span class="lvl ${p.level}">${LEVEL_LABEL[p.level]}</span><span><strong>${p.title}</strong><small>${where}</small></span></li>`;
+  });
+  const more = all.length - MAX_PRIORITIES;
+  const tail =
+    more > 0
+      ? html`<p class="more">And ${more} more in <a href="#customers">the per-customer table</a>.</p>`
+      : EMPTY;
+  return html`<section class="first" aria-labelledby="first"><h2 id="first">Fix first</h2><ol>${rows}</ol>${tail}</section>`;
+}
+
+function summary(model: ReportModel): Html {
+  const verdicts = model.sheets.map((entry) => entry.computed.verdict);
+  const worstVerdict = worst(verdicts);
+  const figures = VERDICTS.map(
+    (v) =>
+      html`<div class="${v}"><dt>${VERDICT_LABEL[v]}</dt><dd>${verdicts.filter((x) => x === v).length}</dd></div>`,
+  );
+  return html`<section class="verdict"><p class="kicker"><span class="stamp large ${worstVerdict}">${VERDICT_LABEL[worstVerdict]}</span><span>Dress rehearsal · computed verdict, not written</span></p>
+<h1>${headline(verdicts)}</h1>
+<p class="lead">Each verdict comes from the promises sold and their evidence, using the rules of <code>paperfolk check</code>. What was not tested does not count as good.</p>
+<dl class="figures">${figures}</dl>${first(model)}${notices(model)}</section>`;
+}
+
+function notices(model: ReportModel): Html {
+  if (model.notices.length === 0) return EMPTY;
+  return html`<div class="notices"><strong>Integrity notices</strong><ul>${items(model.notices)}</ul></div>`;
+}
+
+function footer(model: ReportModel): Html {
+  const files = Object.keys(model.seal.files).length;
+  return html`<footer class="foot"><p>Generated by Paperfolk ${model.version} from report.json. SHA-256 seal of ${files} ${plural(files, "file", "files")} (sheets, rehearsal and bets), intact at generation.</p><p>A rehearsal shows what happened with these customers in this environment; it does not predict the behavior of real people.</p></footer>`;
+}
+
+export function renderReport(model: ReportModel): string {
+  const page = html`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer"><title>Launch report · ${model.rehearsal.product.name}</title><style>${trusted(REPORT_CSS)}</style></head>
+<body><div class="page">${titleBlock(model)}<main>${summary(model)}${sheetsTable(model)}${findings(model)}<div class="pair">${untested(model)}${dismissed(model)}</div></main>${footer(model)}</div></body></html>
+`;
+  return page.html;
+}

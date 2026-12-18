@@ -11,35 +11,35 @@ import { snapshotCommand } from "./commands/snapshot.js";
 import { codeOf, UsageError } from "./fsx.js";
 import { EXIT, type Io, VERSION } from "./io.js";
 
-// Entry point: five deterministic commands, nothing else. Paperfolk never
+// Entry point: six deterministic commands, nothing else. Paperfolk never
 // calls a model and never opens a browser; the agents do, following SKILL.md.
 
-const USAGE = `paperfolk ${VERSION} · ensayo general de pre-lanzamiento
+const USAGE = `paperfolk ${VERSION} · pre-launch dress rehearsal
 
-Uso:
-  paperfolk init [--out <dir>] [--force] [--map]  crea la carpeta del ensayo y SKILL.md
-                                                  (--map añade mapa.yaml)
+Usage:
+  paperfolk init [--out <dir>] [--force] [--map]  create the rehearsal folder and SKILL.md
+                                                  (--map adds map.yaml)
   paperfolk seal [--dir <dir>] [--force] [--dry-run]
-                                                  valida y sella fichas, apuestas y brazo-a.md
-                                                  (--dry-run solo valida, no escribe)
-  paperfolk snapshot <tag> [--dir <dir>] [--diff <tag-previo>] [--after-intervention]
-                                                  lee el estado (solo lectura) y lo compara
-  paperfolk check [--dir <dir>] [--json]          juzga acta.json y calcula el veredicto
-  paperfolk report [--dir <dir>] [--out <file>]   genera acta.html (1 página)
-  paperfolk coverage --map <mapa.yaml> --runs <dir1,dir2,...> [--out <file>] [--json]
-                                                  suma varios ensayos contra el mapa: mapa.html
-  paperfolk --version                             versión y commit del binario
+                                                  validate and seal sheets, bets and arm-a.md
+                                                  (--dry-run only validates, writes nothing)
+  paperfolk snapshot <tag> [--dir <dir>] [--diff <prior-tag>] [--after-intervention]
+                                                  read the state (read-only) and compare it
+  paperfolk check [--dir <dir>] [--json]          judge report.json and compute the verdict
+  paperfolk report [--dir <dir>] [--out <file>]   render report.html (1 page)
+  paperfolk coverage --map <map.yaml> --runs <dir1,dir2,...> [--out <file>] [--json]
+                                                  add up several rehearsals against the map: coverage.html
+  paperfolk --version, -v                         version and commit of the binary
 
-Códigos de salida: 0 entregar (con o sin ayuda) · 1 algún cliente no se entrega ·
-3 sin base para decidir · 2 error de configuración, validación o integridad.`;
+Exit codes: 0 ship (with or without help) · 1 at least one customer: do not ship ·
+3 insufficient evidence · 2 configuration, validation or integrity error.`;
 
 const DIR = { dir: { type: "string", default: "." } } as const;
 const FORCE = { force: { type: "boolean", default: false } } as const;
 
 function expect(positionals: ReadonlyArray<string>, count: number): void {
   if (positionals.length !== count) {
-    const what = count === 0 ? "ningún argumento suelto" : "una etiqueta <tag>";
-    throw new UsageError([`se esperaba ${what}`, "", USAGE]);
+    const what = count === 0 ? "no positional arguments" : "a <tag>";
+    throw new UsageError([`expected ${what}`, "", USAGE]);
   }
 }
 
@@ -58,11 +58,7 @@ function coverage(args: string[], io: Io): Promise<number> {
   });
   expect(positionals, 0);
   if (values.map === undefined || values.runs === undefined) {
-    throw new UsageError([
-      "coverage necesita --map <mapa.yaml> y --runs <dir1,dir2,...>",
-      "",
-      USAGE,
-    ]);
+    throw new UsageError(["coverage needs --map <map.yaml> and --runs <dir1,dir2,...>", "", USAGE]);
   }
   const runs = values.runs
     .split(",")
@@ -122,7 +118,7 @@ async function dispatch(command: string, args: string[], io: Io): Promise<number
     case "coverage":
       return coverage(args, io);
     default:
-      throw new UsageError([`comando desconocido: ${command}`, "", USAGE]);
+      throw new UsageError([`unknown command: ${command}`, "", USAGE]);
   }
 }
 
@@ -137,7 +133,7 @@ function versionLine(): string {
     const dirty =
       typeof build === "object" && build !== null && Reflect.get(build, "dirty") === true;
     if (typeof commit !== "string" || commit === "") return VERSION;
-    return `${VERSION} (${commit}${dirty ? ", con cambios sin commit" : ""})`;
+    return `${VERSION} (${commit}${dirty ? ", with uncommitted changes" : ""})`;
   } catch {
     return VERSION;
   }
@@ -171,7 +167,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
       return EXIT.usage;
     }
     io.err(
-      `paperfolk: error interno: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+      `paperfolk: internal error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
     );
     return EXIT.internal;
   }

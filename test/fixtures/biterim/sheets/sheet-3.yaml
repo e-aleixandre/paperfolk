@@ -1,0 +1,28 @@
+version: 1
+id: C3
+customer: Grill & Bar
+profile: Recipe costing and POS · owner on desktop and head chef on mobile
+starting_point: Menu with recipe costing at 67 % and one week of sales loaded through the official route.
+roles:
+  - role: owner
+    device: desktop
+    viewport: 1440x900
+  - role: head chef
+    device: mobile
+    viewport: 390x844
+promises:
+  - id: C3.margin
+    text: The simulator calculates the margin of raising a price and applies it.
+    critical: true
+  - id: C3.stock-count
+    text: The head chef does stock counts from their phone in the walk-in.
+    critical: true
+  - id: C3.variance
+    text: The week's variance shows in euros and explains which product causes it.
+    critical: true
+  - id: C3.kitchen-role
+    text: Kitchen places orders and does stock counts without seeing margins.
+    critical: false
+day_1:
+  - "Raise the ribeye by one euro and check that the QR shows it."
+  - "Do the walk-in stock count and tell me where the money went this week."

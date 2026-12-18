@@ -4,13 +4,11 @@ import { z } from "zod";
 // unknown key is far more often a typo in a promise or an evidence than a
 // new feature, and a typo must never silently weaken a verdict.
 
-z.config(z.locales.es());
-
-const Text = z.string().trim().min(1, "no puede estar vacío");
+const Text = z.string().trim().min(1, "cannot be empty");
 
 export const IdSchema = z
   .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/, "usa letras, números, «.», «_» o «-», sin espacios");
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/, 'use letters, digits, ".", "_" or "-", no spaces');
 
 // A path inside the rehearsal folder (or the product repo): relative, forward
 // slashes, and every segment starts with a letter, digit or "_", so "." and
@@ -19,243 +17,235 @@ const SEGMENT = "[A-Za-z0-9_][A-Za-z0-9_.@+-]*";
 export const RELATIVE_PATH = new RegExp(`^${SEGMENT}(?:/${SEGMENT})*$`);
 export const RelativePathSchema = z
   .string()
-  .regex(RELATIVE_PATH, "ruta relativa sin «..», sin «/» inicial ni espacios");
+  .regex(RELATIVE_PATH, 'relative path with no "..", no leading "/" and no spaces');
 
-// No "-" in tags, so diff-<de>-<a> file names can never collide.
+// No "-" in tags, so diff-<from>-<to> file names can never collide.
 export const SnapshotTagSchema = z
   .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9_]{0,47}$/, "etiqueta como S_0, S_1, S_1b o S_2 (sin «-»)");
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_]{0,47}$/, 'tag like S_0, S_1, S_1b or S_2 (no "-")');
 
 export const CODE_REF = new RegExp(
   `^(${SEGMENT}(?:/${SEGMENT})*):([1-9][0-9]*)(?:-([1-9][0-9]*))?$`,
 );
-const CodeRefSchema = z.string().regex(CODE_REF, "usa «ruta/al/archivo.ts:línea» o «…:inicio-fin»");
+const CodeRefSchema = z.string().regex(CODE_REF, 'use "path/to/file.ts:line" or "…:start-end"');
 
-// Name of a repository in producto.repos: the first segment of a code path.
+// Name of a repository in product.repos: the first segment of a code path.
 const REPO_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 
-export const EnsayoSchema = z.strictObject({
+export const RehearsalSchema = z.strictObject({
   version: z.literal(1),
-  producto: z
+  product: z
     .strictObject({
-      nombre: Text,
+      name: Text,
       revision: Text,
       url: Text.optional(),
       // Local checkout of the product, so code evidence can be checked.
       repo: Text.optional(),
-      // Several checkouts (backend, web…): «backend/src/x.ts:12» resolves
+      // Several checkouts (backend, web…): "backend/src/x.ts:12" resolves
       // against repos.backend.
       repos: z.record(z.string(), Text).optional(),
     })
     .refine((p) => Object.keys(p.repos ?? {}).every((name) => REPO_NAME.test(name)), {
-      message: "cada nombre de producto.repos es un solo segmento, sin «/» ni espacios",
+      message: 'each product.repos name is a single segment, with no "/" or spaces',
       path: ["repos"],
     })
     .refine((p) => p.repo === undefined || p.repos === undefined, {
-      message: "usa producto.repo o producto.repos, no los dos",
+      message: "use product.repo or product.repos, not both",
       path: ["repos"],
     })
     .refine((p) => p.repos === undefined || Object.keys(p.repos).length > 0, {
-      message: "producto.repos necesita al menos un repositorio",
+      message: "product.repos needs at least one repository",
       path: ["repos"],
     }),
-  zona_horaria: Text,
-  responsable: Text.optional(),
+  timezone: Text,
+  owner: Text.optional(),
   snapshot: z.strictObject({
-    command: z.array(Text).min(1, "indica el programa y sus argumentos"),
+    command: z.array(Text).min(1, "give the program and its arguments"),
     timeout_seconds: z.int().min(1).max(600).default(60),
     format: z.enum(["json", "text"]).default("json"),
-    read_only: z.literal(
-      true,
-      "la lectura de estado tiene que ser de solo lectura (read_only: true)",
-    ),
-    read_only_how: z.string().trim().min(10, "explica cómo se garantiza el solo lectura"),
+    read_only: z.literal(true, "the state reader must be read-only (read_only: true)"),
+    read_only_how: z.string().trim().min(10, "explain how read-only is guaranteed"),
     ignore_fields: z.array(Text).default(["captured_at"]),
-    // Field shown next to an id in diffs: wines[id=7] (Alcorta Crianza).
+    // Field shown next to an id in diffs: wines[id=7] (Napa Cabernet).
     label_field: Text.optional(),
   }),
-  desmontaje: z.array(Text).default([]),
+  teardown: z.array(Text).default([]),
 });
-export type Ensayo = z.infer<typeof EnsayoSchema>;
+export type Rehearsal = z.infer<typeof RehearsalSchema>;
 
-const PromesaFichaSchema = z.strictObject({
+const SheetPromiseSchema = z.strictObject({
   id: IdSchema,
-  texto: Text,
-  critica: z.boolean(),
-  depende_de: Text.optional(),
+  text: Text,
+  critical: z.boolean(),
+  depends_on: Text.optional(),
   // The promise writes business state: screenshots alone cannot verify it.
-  muta_estado: z.boolean().optional(),
-  // Entry of mapa.yaml this promise covers.
-  capacidad: IdSchema.optional(),
+  mutates_state: z.boolean().optional(),
+  // Entry of map.yaml this promise covers.
+  capability: IdSchema.optional(),
 });
-export type PromesaFicha = z.infer<typeof PromesaFichaSchema>;
+export type SheetPromise = z.infer<typeof SheetPromiseSchema>;
 
-export const FichaSchema = z
+export const SheetSchema = z
   .strictObject({
     version: z.literal(1),
     id: IdSchema,
-    cliente: Text,
-    perfil: Text,
-    punto_de_partida: Text,
+    customer: Text,
+    profile: Text,
+    starting_point: Text,
     roles: z
       .array(
         z.strictObject({
-          rol: Text,
-          dispositivo: z.enum(["escritorio", "tableta", "móvil"]),
+          role: Text,
+          device: z.enum(["desktop", "tablet", "mobile"]),
           viewport: z
             .string()
-            .regex(/^[0-9]{3,4}x[0-9]{3,4}$/, "usa ANCHOxALTO, p. ej. 390x844")
+            .regex(/^[0-9]{3,4}x[0-9]{3,4}$/, "use WIDTHxHEIGHT, e.g. 390x844")
             .optional(),
         }),
       )
       .min(1),
-    promesas: z.array(PromesaFichaSchema).min(1, "declara al menos una promesa vendida"),
-    dia_1: z.array(Text).min(1, "declara al menos un encargo del Día 1"),
-    dia_2: z.array(Text).default([]),
+    promises: z.array(SheetPromiseSchema).min(1, "declare at least one sold promise"),
+    day_1: z.array(Text).min(1, "declare at least one Day 1 task"),
+    day_2: z.array(Text).default([]),
   })
-  .superRefine((ficha, ctx) => {
+  .superRefine((sheet, ctx) => {
     const seen = new Set<string>();
-    ficha.promesas.forEach((promesa, index) => {
-      if (seen.has(promesa.id)) {
+    sheet.promises.forEach((promise, index) => {
+      if (seen.has(promise.id)) {
         ctx.addIssue({
           code: "custom",
-          path: ["promesas", index, "id"],
-          message: `promesa repetida: ${promesa.id}`,
+          path: ["promises", index, "id"],
+          message: `duplicate promise: ${promise.id}`,
         });
       }
-      seen.add(promesa.id);
+      seen.add(promise.id);
     });
   });
-export type Ficha = z.infer<typeof FichaSchema>;
+export type Sheet = z.infer<typeof SheetSchema>;
 
-export const EvidenciaSchema = z.discriminatedUnion("tipo", [
+export const EvidenceSchema = z.discriminatedUnion("type", [
   z.strictObject({
-    tipo: z.literal("captura"),
-    ruta: RelativePathSchema.regex(
-      /^capturas\/.+\.(?:png|jpe?g|webp|gif)$/i,
-      "una captura vive en capturas/ y es una imagen (.png, .jpg, .webp o .gif)",
+    type: z.literal("screenshot"),
+    path: RelativePathSchema.regex(
+      /^screenshots\/.+\.(?:png|jpe?g|webp|gif)$/i,
+      "a screenshot lives in screenshots/ and is an image (.png, .jpg, .webp or .gif)",
     ),
-    nota: Text.optional(),
+    note: Text.optional(),
   }),
   z.strictObject({
-    tipo: z.literal("diff"),
-    de: SnapshotTagSchema,
-    a: SnapshotTagSchema,
-    cambio: Text.optional(),
+    type: z.literal("diff"),
+    from: SnapshotTagSchema,
+    to: SnapshotTagSchema,
+    change: Text.optional(),
   }),
-  z.strictObject({ tipo: z.literal("snapshot"), tag: SnapshotTagSchema, campo: Text.optional() }),
-  z.strictObject({ tipo: z.literal("codigo"), ref: CodeRefSchema }),
+  z.strictObject({ type: z.literal("snapshot"), tag: SnapshotTagSchema, field: Text.optional() }),
+  z.strictObject({ type: z.literal("code"), ref: CodeRefSchema }),
 ]);
-export type Evidencia = z.infer<typeof EvidenciaSchema>;
+export type Evidence = z.infer<typeof EvidenceSchema>;
 
-const Evidencias = z.array(EvidenciaSchema).min(1, "hace falta al menos una evidencia");
-const Bloqueo = z.enum(["producto", "oferta", "entrega"]);
-export type Bloqueo = z.infer<typeof Bloqueo>;
+const EvidenceList = z.array(EvidenceSchema).min(1, "at least one piece of evidence is required");
+const BlockerSchema = z.enum(["product", "offer", "delivery"]);
+export type Blocker = z.infer<typeof BlockerSchema>;
 
-const PromesaActaSchema = z.discriminatedUnion("estado", [
+const PromiseRecordSchema = z.discriminatedUnion("state", [
   z.strictObject({
     id: IdSchema,
-    estado: z.literal("verificada"),
-    evidencias: Evidencias,
+    state: z.literal("verified"),
+    evidence: EvidenceList,
     // Why a state-changing promise has no snapshot or diff behind it.
-    sin_lector: Text.optional(),
-    nota: Text.optional(),
+    no_reader: Text.optional(),
+    note: Text.optional(),
   }),
   z.strictObject({
     id: IdSchema,
-    estado: z.literal("fallida"),
-    bloqueo: Bloqueo,
-    evidencias: Evidencias,
-    nota: Text.optional(),
+    state: z.literal("failed"),
+    blocked_by: BlockerSchema,
+    evidence: EvidenceList,
+    note: Text.optional(),
   }),
   z.strictObject({
     id: IdSchema,
-    estado: z.literal("tras_intervencion"),
+    state: z.literal("after_intervention"),
     // A delivery setup (filling a phone on the public page) is a condition;
     // a rescue by support carries the original block forward.
-    intervencion: z.discriminatedUnion("tipo", [
-      z.strictObject({ tipo: z.literal("configuracion_entrega"), descripcion: Text }),
+    intervention: z.discriminatedUnion("type", [
+      z.strictObject({ type: z.literal("delivery_setup"), description: Text }),
       z.strictObject({
-        tipo: z.literal("rescate"),
-        descripcion: Text,
-        bloqueo_original: z.enum(["producto", "oferta"]),
+        type: z.literal("rescue"),
+        description: Text,
+        blocked_by: z.enum(["product", "offer"]),
       }),
     ]),
-    evidencias: Evidencias,
-    sin_lector: Text.optional(),
-    nota: Text.optional(),
+    evidence: EvidenceList,
+    no_reader: Text.optional(),
+    note: Text.optional(),
   }),
-  z.strictObject({ id: IdSchema, estado: z.literal("no_ensayada"), motivo: Text }),
+  z.strictObject({ id: IdSchema, state: z.literal("untested"), reason: Text }),
 ]);
-export type PromesaActa = z.infer<typeof PromesaActaSchema>;
+export type PromiseRecord = z.infer<typeof PromiseRecordSchema>;
 
-export const VEREDICTOS = [
-  "entregar",
-  "entregar_con_ayuda",
-  "no_entregar",
-  "sin_base_para_decidir",
-] as const;
-export type Veredicto = (typeof VEREDICTOS)[number];
+export const VERDICTS = ["ship", "ship_with_help", "do_not_ship", "insufficient_evidence"] as const;
+export type Verdict = (typeof VERDICTS)[number];
 
-const Area = z.enum(["producto", "oferta", "entrega"]);
-export type Area = z.infer<typeof Area>;
+const AreaSchema = z.enum(["product", "offer", "delivery"]);
+export type Area = z.infer<typeof AreaSchema>;
 
-export const ActaSchema = z.strictObject({
+export const ReportSchema = z.strictObject({
   version: z.literal(1),
-  fichas: z
+  sheets: z
     .array(
       z.strictObject({
         id: IdSchema,
-        resumen: Text,
-        promesas: z.array(PromesaActaSchema),
-        condiciones_entrega: z.array(Text).default([]),
-        arreglar: z
+        summary: Text,
+        promises: z.array(PromiseRecordSchema),
+        delivery_conditions: z.array(Text).default([]),
+        fix: z
           .strictObject({
-            producto: z.array(Text).default([]),
-            oferta: z.array(Text).default([]),
-            entrega: z.array(Text).default([]),
+            product: z.array(Text).default([]),
+            offer: z.array(Text).default([]),
+            delivery: z.array(Text).default([]),
           })
-          .default({ producto: [], oferta: [], entrega: [] }),
-        veredicto_redactado: z.enum(VEREDICTOS).optional(),
+          .default({ product: [], offer: [], delivery: [] }),
+        written_verdict: z.enum(VERDICTS).optional(),
       }),
     )
     .min(1),
-  hallazgos: z
+  findings: z
     .array(
       z
         .strictObject({
           id: IdSchema,
-          titulo: Text,
-          ficha: IdSchema,
-          promesa: IdSchema.optional(),
-          area: Area,
-          // A block stops a promise; a friction makes it harder but it holds.
-          gravedad: z.enum(["bloqueante", "friccion"]),
-          tras_intervencion: z.boolean().default(false),
-          evidencias: Evidencias,
+          title: Text,
+          sheet: IdSchema,
+          promise: IdSchema.optional(),
+          area: AreaSchema,
+          // A blocker stops a promise; a friction makes it harder but it holds.
+          severity: z.enum(["blocker", "friction"]),
+          after_intervention: z.boolean().default(false),
+          evidence: EvidenceList,
         })
-        .refine((h) => h.gravedad !== "bloqueante" || h.promesa !== undefined, {
-          message: "un hallazgo bloqueante tiene que decir qué promesa bloquea",
-          path: ["promesa"],
+        .refine((h) => h.severity !== "blocker" || h.promise !== undefined, {
+          message: "a blocker finding must say which promise it blocks",
+          path: ["promise"],
         }),
     )
     .default([]),
-  descartados: z
+  dismissed: z
     .array(
       z.strictObject({
-        titulo: Text,
-        tipo: z.enum(["artefacto_entorno", "falso_positivo", "no_confirmado"]),
-        motivo: Text,
-        ficha: IdSchema.optional(),
+        title: Text,
+        type: z.enum(["environment_artifact", "false_positive", "unconfirmed"]),
+        reason: Text,
+        sheet: IdSchema.optional(),
       }),
     )
     .default([]),
-  no_ensayado: z
-    .array(z.strictObject({ texto: Text, motivo: Text, ficha: IdSchema.optional() }))
+  untested: z
+    .array(z.strictObject({ text: Text, reason: Text, sheet: IdSchema.optional() }))
     .default([]),
 });
-export type Acta = z.infer<typeof ActaSchema>;
-export type FichaActa = Acta["fichas"][number];
+export type Report = z.infer<typeof ReportSchema>;
+export type SheetReport = Report["sheets"][number];
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const Manifest = z.record(z.string(), Sha256);
@@ -272,8 +262,8 @@ export const SealSchema = z.strictObject({
       z.strictObject({
         sealed_at: z.iso.datetime(),
         files: Manifest,
-        cambios: z.array(z.string()).default([]),
-        snapshots_previos: z.array(SnapshotTagSchema).default([]),
+        changes: z.array(z.string()).default([]),
+        prior_snapshots: z.array(SnapshotTagSchema).default([]),
       }),
     )
     .default([]),
@@ -285,7 +275,7 @@ export const SnapshotFileSchema = z.strictObject({
   tag: SnapshotTagSchema,
   taken_at: z.iso.datetime(),
   after_intervention: z.boolean(),
-  marker: z.literal("TRAS_INTERVENCION").nullable(),
+  marker: z.literal("AFTER_INTERVENTION").nullable(),
   command: z.array(z.string()),
   format: z.enum(["json", "text"]),
   // SHA-256 of reader files inside the rehearsal folder (snapshot.sh…).
@@ -294,47 +284,47 @@ export const SnapshotFileSchema = z.strictObject({
 });
 export type SnapshotFile = z.infer<typeof SnapshotFileSchema>;
 
-// mapa.yaml: the product's capabilities, so several rehearsals can say how
+// map.yaml: the product's capabilities, so several rehearsals can say how
 // much of the product they covered and how much of it held.
-export const MapaSchema = z
+export const ProductMapSchema = z
   .strictObject({
     version: z.literal(1),
-    producto: Text,
+    product: Text,
     revision: Text.optional(),
-    capacidades: z
+    capabilities: z
       .array(
         z
           .strictObject({
             id: IdSchema,
-            dominio: Text,
-            titulo: Text,
-            critica: z.boolean(),
-            ensayable: z.boolean(),
-            motivo_no_ensayable: Text.optional(),
+            domain: Text,
+            title: Text,
+            critical: z.boolean(),
+            testable: z.boolean(),
+            untestable_reason: Text.optional(),
           })
-          .refine((c) => c.ensayable || c.motivo_no_ensayable !== undefined, {
-            message: "una capacidad no ensayable tiene que decir por qué (motivo_no_ensayable)",
-            path: ["motivo_no_ensayable"],
+          .refine((c) => c.testable || c.untestable_reason !== undefined, {
+            message: "an untestable capability must say why (untestable_reason)",
+            path: ["untestable_reason"],
           })
-          .refine((c) => !c.ensayable || c.motivo_no_ensayable === undefined, {
-            message: "motivo_no_ensayable solo vale con ensayable: false",
-            path: ["motivo_no_ensayable"],
+          .refine((c) => !c.testable || c.untestable_reason === undefined, {
+            message: "untestable_reason only applies with testable: false",
+            path: ["untestable_reason"],
           }),
       )
-      .min(1, "declara al menos una capacidad"),
+      .min(1, "declare at least one capability"),
   })
-  .superRefine((mapa, ctx) => {
+  .superRefine((map, ctx) => {
     const seen = new Set<string>();
-    mapa.capacidades.forEach((c, index) => {
+    map.capabilities.forEach((c, index) => {
       if (seen.has(c.id)) {
         ctx.addIssue({
           code: "custom",
-          path: ["capacidades", index, "id"],
-          message: `capacidad repetida: ${c.id}`,
+          path: ["capabilities", index, "id"],
+          message: `duplicate capability: ${c.id}`,
         });
       }
       seen.add(c.id);
     });
   });
-export type Mapa = z.infer<typeof MapaSchema>;
-export type Capacidad = Mapa["capacidades"][number];
+export type ProductMap = z.infer<typeof ProductMapSchema>;
+export type Capability = ProductMap["capabilities"][number];

@@ -87,15 +87,15 @@ export async function readInside(root: string, rel: string): Promise<Buffer | nu
   const path = join(root, rel);
   try {
     const info = await lstat(path);
-    if (info.isSymbolicLink()) throw new UsageError([`${rel} es un enlace simbólico: no lo sigo`]);
+    if (info.isSymbolicLink()) throw new UsageError([`${rel} is a symlink: not following it`]);
     if (!info.isFile() || !inside(root, path)) {
-      throw new UsageError([`${rel} no es un archivo normal dentro del ensayo`]);
+      throw new UsageError([`${rel} is not a regular file inside the rehearsal folder`]);
     }
     return await readFile(path);
   } catch (error) {
     if (error instanceof UsageError) throw error;
     if (codeOf(error) === "ENOENT") return null;
-    throw new UsageError([`no se puede leer ${rel} (${codeOf(error)})`]);
+    throw new UsageError([`cannot read ${rel} (${codeOf(error)})`]);
   }
 }
 
@@ -118,13 +118,12 @@ export async function writeAtomic(path: string, text: string, mode = 0o644): Pro
 export async function assertPlainDir(path: string, shown: string): Promise<boolean> {
   try {
     const info = await lstat(path);
-    if (info.isSymbolicLink())
-      throw new UsageError([`${shown} es un enlace simbólico: no lo sigo`]);
-    if (!info.isDirectory()) throw new UsageError([`${shown} existe y no es una carpeta`]);
+    if (info.isSymbolicLink()) throw new UsageError([`${shown} is a symlink: not following it`]);
+    if (!info.isDirectory()) throw new UsageError([`${shown} exists and is not a folder`]);
     return true;
   } catch (error) {
     if (error instanceof UsageError) throw error;
     if (codeOf(error) === "ENOENT") return false;
-    throw new UsageError([`no se puede leer ${shown} (${codeOf(error)})`]);
+    throw new UsageError([`cannot read ${shown} (${codeOf(error)})`]);
   }
 }

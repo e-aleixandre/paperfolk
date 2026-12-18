@@ -8,14 +8,14 @@ export type Io = {
 };
 
 export const EXIT = {
-  /** Every customer can be delivered (with or without help). */
+  /** Every customer can be shipped (with or without help). */
   ok: 0,
-  /** At least one customer must not be delivered. */
-  noEntregar: 1,
+  /** At least one customer must not be shipped. */
+  doNotShip: 1,
   /** Configuration, validation or integrity error: nothing was decided. */
   usage: 2,
-  /** No "do not deliver", but at least one customer has no basis to decide. */
-  sinBase: 3,
+  /** No "do not ship", but at least one customer lacks the evidence to decide. */
+  insufficient: 3,
   /** A bug in Paperfolk itself. */
   internal: 70,
 } as const;

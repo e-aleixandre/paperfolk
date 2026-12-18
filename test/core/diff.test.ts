@@ -6,50 +6,50 @@ import {
   diffJson,
   diffLines,
   diffSnapshots,
-  resumenCambios,
+  summarizeChanges,
   underPath,
 } from "../../src/core/diff.js";
 
 describe("diffJson", () => {
   it("matches collections by id, not by position, in a stable order", () => {
     const before = {
-      mesas: [
+      tables: [
         { id: 2, n: "b" },
         { id: 10, n: "x" },
         { id: 1, n: "a" },
       ],
     };
     const after = {
-      mesas: [
+      tables: [
         { id: 1, n: "a" },
         { id: 2, n: "B" },
         { id: 3, n: "c" },
       ],
     };
     expect(diffJson(before, after, [])).toEqual([
-      { tipo: "cambio", ruta: "mesas[id=2].n", antes: "b", despues: "B" },
-      { tipo: "alta", ruta: "mesas[id=3]", despues: { id: 3, n: "c" } },
-      { tipo: "baja", ruta: "mesas[id=10]", antes: { id: 10, n: "x" } },
+      { type: "changed", path: "tables[id=2].n", before: "b", after: "B" },
+      { type: "added", path: "tables[id=3]", after: { id: 3, n: "c" } },
+      { type: "removed", path: "tables[id=10]", before: { id: 10, n: "x" } },
     ]);
   });
 
   it("sorts string ids as text and mixed ids deterministically", () => {
     const items = [{ id: "b" }, { id: "1a" }, { id: "10" }, { id: 9 }, { id: "09" }, { id: "a" }];
     const order = ["a[id=09]", "a[id=9]", "a[id=10]", "a[id=1a]", "a[id=a]", "a[id=b]"];
-    expect(diffJson({ a: [] }, { a: items }, []).map((c) => c.ruta)).toEqual(order);
+    expect(diffJson({ a: [] }, { a: items }, []).map((c) => c.path)).toEqual(order);
     const reversed = diffJson({ a: [] }, { a: [...items].reverse() }, []);
-    expect(reversed.map((c) => c.ruta)).toEqual(order);
+    expect(reversed.map((c) => c.path)).toEqual(order);
   });
 
   it("falls back to positions when ids are missing or repeated", () => {
     expect(diffJson({ a: [1, 2] }, { a: [1, 3, 4] }, [])).toEqual([
-      { tipo: "cambio", ruta: "a[1]", antes: 2, despues: 3 },
-      { tipo: "alta", ruta: "a[2]", despues: 4 },
+      { type: "changed", path: "a[1]", before: 2, after: 3 },
+      { type: "added", path: "a[2]", after: 4 },
     ]);
     const repeated = diffJson({ a: [{ id: 1 }, { id: 1 }] }, { a: [{ id: 1 }] }, []);
-    expect(repeated).toEqual([{ tipo: "baja", ruta: "a[1]", antes: { id: 1 } }]);
+    expect(repeated).toEqual([{ type: "removed", path: "a[1]", before: { id: 1 } }]);
     const objectIds = diffJson({ a: [{ id: { x: 1 } }] }, { a: [] }, []);
-    expect(objectIds[0]?.ruta).toBe("a[0]");
+    expect(objectIds[0]?.path).toBe("a[0]");
   });
 
   it("ignores volatile fields at any depth, also inside added values", () => {
@@ -62,16 +62,16 @@ describe("diffJson", () => {
       ],
     };
     expect(diffJson(before, after, ["captured_at", "updated_at"])).toEqual([
-      { tipo: "alta", ruta: "c[id=2]", despues: { id: 2 } },
+      { type: "added", path: "c[id=2]", after: { id: 2 } },
     ]);
   });
 
   it("distinguishes null from a missing key and reports type changes", () => {
-    expect(diffJson({ a: null }, {}, [])).toEqual([{ tipo: "baja", ruta: "a", antes: null }]);
+    expect(diffJson({ a: null }, {}, [])).toEqual([{ type: "removed", path: "a", before: null }]);
     expect(diffJson({ a: [1] }, { a: { x: 1 } }, [])).toEqual([
-      { tipo: "cambio", ruta: "a", antes: [1], despues: { x: 1 } },
+      { type: "changed", path: "a", before: [1], after: { x: 1 } },
     ]);
-    expect(diffJson(1, 2, [])).toEqual([{ tipo: "cambio", ruta: "(raíz)", antes: 1, despues: 2 }]);
+    expect(diffJson(1, 2, [])).toEqual([{ type: "changed", path: "(root)", before: 1, after: 2 }]);
     expect(diffJson({ a: { b: 1 } }, { a: { b: 1 } }, [])).toEqual([]);
   });
 });
@@ -79,12 +79,12 @@ describe("diffJson", () => {
 describe("diffLines", () => {
   it("reports lines only on one side, as a multiset", () => {
     expect(diffLines("a\nb\nb", "b\nc\na")).toEqual([
-      { tipo: "baja", ruta: "línea 3", antes: "b" },
-      { tipo: "alta", ruta: "línea 2", despues: "c" },
+      { type: "removed", path: "line 3", before: "b" },
+      { type: "added", path: "line 2", after: "c" },
     ]);
     expect(diffLines("x", "y")).toEqual([
-      { tipo: "baja", ruta: "línea 1", antes: "x" },
-      { tipo: "alta", ruta: "línea 1", despues: "y" },
+      { type: "removed", path: "line 1", before: "x" },
+      { type: "added", path: "line 1", after: "y" },
     ]);
   });
 });
@@ -93,7 +93,7 @@ describe("diffSnapshots", () => {
   it("diffs text snapshots by line and anything else structurally", () => {
     expect(diffSnapshots("a", "b", [])).toEqual(diffLines("a", "b"));
     expect(diffSnapshots("a", { a: 1 }, [])).toEqual([
-      { tipo: "cambio", ruta: "(raíz)", antes: "a", despues: { a: 1 } },
+      { type: "changed", path: "(root)", before: "a", after: { a: 1 } },
     ]);
     expect(diffSnapshots({ t: 1, a: 1 }, { t: 2, a: 1 }, ["t"])).toEqual([]);
   });
@@ -106,13 +106,13 @@ describe("diffSnapshots", () => {
 
 describe("text output", () => {
   it("prints every change, never truncated, with a summary", () => {
-    const cambios = diffJson({ a: 1, b: 2 }, { a: 3, c: 4 }, []);
-    expect(resumenCambios(cambios)).toBe("1 altas · 1 bajas · 1 cambios");
-    expect(diffAsText("S_0", "S_1", cambios)).toBe(
-      "Paperfolk · diff S_0 → S_1\n1 altas · 1 bajas · 1 cambios\nDetalle completo: diff-S_0-S_1.json\n\n~ a: 1 → 3\n- b = 2\n+ c = 4\n",
+    const changes = diffJson({ a: 1, b: 2 }, { a: 3, c: 4 }, []);
+    expect(summarizeChanges(changes)).toBe("1 added · 1 removed · 1 changed");
+    expect(diffAsText("S_0", "S_1", changes)).toBe(
+      "Paperfolk · diff S_0 → S_1\n1 added · 1 removed · 1 changed\nFull detail: diff-S_0-S_1.json\n\n~ a: 1 → 3\n- b = 2\n+ c = 4\n",
     );
-    expect(diffAsText("S_0", "S_1", [])).toContain("Sin cambios.");
-    expect(diffAsText("S_0", "S_1", [{ tipo: "alta", ruta: "x", despues: undefined }])).toContain(
+    expect(diffAsText("S_0", "S_1", [])).toContain("No changes.");
+    expect(diffAsText("S_0", "S_1", [{ type: "added", path: "x", after: undefined }])).toContain(
       "+ x = undefined",
     );
   });
@@ -122,7 +122,7 @@ describe("label_field", () => {
   const before = {
     wines: [
       { id: 324141, name: "Alcorta Crianza", soldout: false },
-      { id: 324143, name: "Viña Otano Joven", soldout: false },
+      { id: 324143, name: "Otano Joven", soldout: false },
       { id: 9, name: "  ", soldout: false },
     ],
     meta: [{ id: 1, title: 7 }],
@@ -138,30 +138,30 @@ describe("label_field", () => {
   };
 
   it("keeps the exact path and adds a readable one for labelled items", () => {
-    const cambios = diffJson(before, after, [], "name");
-    expect(cambios.find((c) => c.ruta === "wines[id=324141].soldout")).toEqual({
-      tipo: "cambio",
-      ruta: "wines[id=324141].soldout",
-      legible: "wines[id=324141] (Alcorta Crianza).soldout",
-      antes: false,
-      despues: true,
+    const changes = diffJson(before, after, [], "name");
+    expect(changes.find((c) => c.path === "wines[id=324141].soldout")).toEqual({
+      type: "changed",
+      path: "wines[id=324141].soldout",
+      readable: "wines[id=324141] (Alcorta Crianza).soldout",
+      before: false,
+      after: true,
     });
-    const text = diffAsText("S_0", "S_1", cambios);
-    expect(text).toContain("- wines[id=324143] (Viña Otano Joven)\n");
+    const text = diffAsText("S_0", "S_1", changes);
+    expect(text).toContain("- wines[id=324143] (Otano Joven)\n");
     expect(text).toContain(`+ wines[id=5] (${"x".repeat(59)}…)\n`);
     // A blank label is no label; numbers are labels too.
     expect(text).toContain("~ wines[id=9].soldout: false → true");
     expect(diffAsText("a", "b", diffJson(before, after, [], "title"))).toContain(
-      "+ meta[id=1] (7).list = [1 elementos]",
+      "+ meta[id=1] (7).list = [1 items]",
     );
   });
 
   it("summarises whole records and lists in one line without a label", () => {
     const text = diffAsText("S_0", "S_1", diffJson(before, after, []));
-    expect(text).toContain("- wines[id=324143] = {3 campos}");
-    expect(text).toContain("+ plain = [2 elementos]");
+    expect(text).toContain("- wines[id=324143] = {3 fields}");
+    expect(text).toContain("+ plain = [2 items]");
     expect(diffJson({ x: [1] }, { x: [1, { id: 2 }] }, [], "name")).toEqual([
-      { tipo: "alta", ruta: "x[1]", despues: { id: 2 } },
+      { type: "added", path: "x[1]", after: { id: 2 } },
     ]);
     expect(diffSnapshots("a", "b", [], "name")).toHaveLength(2);
   });
@@ -178,9 +178,9 @@ describe("helpers", () => {
   });
 
   it("matches a change path under a prefix", () => {
-    expect(underPath("cuentas[id=a].mesas", "cuentas")).toBe(true);
-    expect(underPath("cuentas", "cuentas")).toBe(true);
-    expect(underPath("cuentas.total", "cuentas")).toBe(true);
-    expect(underPath("cuentasViejas", "cuentas")).toBe(false);
+    expect(underPath("accounts[id=a].tables", "accounts")).toBe(true);
+    expect(underPath("accounts", "accounts")).toBe(true);
+    expect(underPath("accounts.total", "accounts")).toBe(true);
+    expect(underPath("accountsViejas", "accounts")).toBe(false);
   });
 });

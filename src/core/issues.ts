@@ -1,11 +1,11 @@
 import type { z } from "zod";
 
 // One problem the user has to fix, said where it is and what to do.
-export type Problem = { readonly donde: string; readonly mensaje: string };
+export type Problem = { readonly where: string; readonly message: string };
 
 export type Parsed<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly problemas: ReadonlyArray<Problem> };
+  | { readonly ok: false; readonly problems: ReadonlyArray<Problem> };
 
 function pathOf(path: ReadonlyArray<PropertyKey>): string {
   const parts = path.map((part, index) => {
@@ -25,13 +25,13 @@ export function parseWith<S extends z.ZodType>(
   if (result.success) return { ok: true, value: result.data };
   return {
     ok: false,
-    problemas: result.error.issues.map((issue) => ({
-      donde: `${file}${pathOf(issue.path)}`,
-      mensaje: issue.message,
+    problems: result.error.issues.map((issue) => ({
+      where: `${file}${pathOf(issue.path)}`,
+      message: issue.message,
     })),
   };
 }
 
 export function formatProblem(problem: Problem): string {
-  return `${problem.donde}: ${problem.mensaje}`;
+  return `${problem.where}: ${problem.message}`;
 }

@@ -1,325 +1,343 @@
 ---
 name: paperfolk-rehearse
-description: Ensayo general de pre-lanzamiento. Úsalo cuando el equipo pregunte «¿qué pasa si mañana entrego a estos clientes?». Conduce una pasada de código (Brazo A), Clientes ciegos en navegador en dos actos (Brazo B) y el triaje del Regidor, y cierra con un acta de 1 página cuyo veredicto calcula `paperfolk check`.
+description: Pre-launch dress rehearsal. Use it when the team asks "what happens if we hand the product to these customers tomorrow?". Runs a code pass (Arm A), blind customers in a browser over two acts (Arm B) and the stage manager's triage, and ends with a one-page launch report whose verdict is computed by `paperfolk check`.
 ---
 
-# Paperfolk · ensayo general de pre-lanzamiento
+# Paperfolk · pre-launch dress rehearsal
 
-Pregunta que responde: **«¿qué pasa si mañana entrego el producto a estos clientes?»**,
-en unos 30 minutos, con los agentes que el equipo ya usa y sin API key extra.
+The question it answers: **"what happens if we hand the product to these customers
+tomorrow?"** — in about 30 minutes, with the agents the team already uses and no extra API
+key.
 
-Tú eres el **Regidor**: preparas el ensayo, lanzas a los Clientes ciegos, triangulas
-y escribes `acta.json`. **No decides el veredicto**: lo calcula `paperfolk check`.
-La CLI `paperfolk` nunca llama a un modelo ni abre un navegador: eso lo haces tú
-con tus herramientas. El protocolo sale de dos ensayos reales en productos internos.
+You are the **stage manager**: you set up the rehearsal, send in the blind customers,
+triangulate what they report and write `report.json`. **You don't decide the verdict**:
+`paperfolk check` computes it. The `paperfolk` CLI never calls a model or opens a browser;
+you do that with your own tools. This protocol comes from three real rehearsals on internal
+products.
 
-## Reglas que no se negocian
+## Non-negotiable rules
 
-1. **Ceguera.** Un Cliente ciego solo ve su encargo en lenguaje de negocio, la URL y
-   sus credenciales. Nunca el repo, la base de datos, `ensayo.yaml`, `brazo-a.md`,
-   `apuestas.md`, otras fichas ni tus notas.
-2. **Sin sondas sopladas.** El encargo dice qué quiere conseguir el cliente, no qué
-   probar. Prohibido: «prueba a recargar a mitad», «mira si el botón X…», nombres de
-   pantallas, rutas, selectores o el fallo que sospechas.
-3. **Vía oficial.** Las cuentas y datos de partida se crean por la interfaz o la API
-   oficial del producto. **Cero `INSERT` SQL de negocio**: en BiteRim unas ventas
-   metidas por SQL dejaron «El más pedido» sin recalcular y pareció un bug.
-4. **La lectura de estado es de solo lectura** (`read_only: true` en `ensayo.yaml`).
-5. **Sellar antes de mirar.** Fichas, apuestas y Brazo A se sellan (`paperfolk seal`)
-   antes de que ningún Cliente abra el navegador; `snapshot` se niega a correr sin
-   sello. Si cambias lo sellado, `check` lo detecta (protege contra descuidos, no
-   contra quien falsifique los archivos a propósito).
-6. **Toda afirmación lleva evidencia** que exista: captura en disco, snapshot, diff o
-   `archivo:línea`. Sin evidencia, no es hallazgo.
-7. **Una intervención se rotula.** Si desatascas a un cliente entre actos, el
-   snapshot va con `--after-intervention` y la promesa afectada (o, si no afecta a
-   ninguna, el hallazgo) queda `tras_intervencion`. Un rescate no borra el fallo
-   original, y ese snapshot no sirve para verificar lo que hizo el cliente: cita el
-   diff que empieza en él (`S_1b → S_2`), no el que acaba en él.
-8. **Lo no ensayado se dice.** `no_ensayada` es un resultado válido; «verde» sin
-   alcance no existe.
+1. **Blindness.** A blind customer only sees their task in business language, the URL and
+   their credentials. Never the repo, the database, `rehearsal.yaml`, `arm-a.md`, `bets.md`,
+   other sheets or your notes.
+2. **No leading probes.** The task says what the customer wants to get done, not what to
+   test. Forbidden: "try reloading halfway through", "check whether button X…", screen
+   names, routes, selectors or the bug you suspect.
+3. **Official channels only.** Accounts and starting data are created through the product's
+   own UI or official API. **No business `INSERT`s in SQL**: in BiteRim, sales inserted
+   through SQL left "Most ordered" stale, and it looked like a bug.
+4. **The state reader is read-only** (`read_only: true` in `rehearsal.yaml`).
+5. **Seal before you look.** Sheets, bets and Arm A are sealed (`paperfolk seal`) before any
+   customer opens a browser; `snapshot` refuses to run without a seal. If you change
+   anything sealed, `check` catches it (this guards against accidents, not against someone
+   forging the files on purpose).
+6. **Every claim carries evidence** that exists: a screenshot on disk, a snapshot, a diff or
+   a `file:line`. No evidence, no finding.
+7. **Label every intervention.** If you unblock a customer between acts, take the snapshot
+   with `--after-intervention` and mark the affected promise (or, if none is affected, the
+   finding) `after_intervention`. A rescue doesn't erase the original failure, and that
+   snapshot can't verify what the customer did: cite the diff that starts at it
+   (`S_1b → S_2`), not the one that ends at it.
+8. **Say what wasn't tested.** `untested` is a valid outcome; there is no such thing as
+   "green" without a scope.
 
-## Fase 0 · Preparar (≈5 min)
+## Phase 0 · Prepare (≈5 min)
 
-1. `paperfolk init --out paperfolk-rehearsal` y trabaja dentro (`cd paperfolk-rehearsal`).
-   Añade la carpeta a `.gitignore` del repo: el expediente es privado.
-2. Con el equipo, escribe **una ficha por cliente** en `fichas/` (copia `ficha-1.yaml`):
-   quién es, su punto de partida (cuenta vacía, precargada…), roles y dispositivos
-   (`escritorio`, `tableta` o `móvil`; una persona con dos aparatos son dos roles y
-   un solo Cliente ciego que cambia de viewport; si la ficha dice «móvil u ordenador»,
-   elige uno y dilo en `perfil`), **promesas vendidas** con `id` estable y
-   `critica: true|false`, y los encargos del **Día 1** y **Día 2** en lenguaje de
-   negocio. Marca `muta_estado: true` en cada promesa que escribe datos (alta,
-   agotado, borrado…): `check` no la dará por verificada solo con capturas. Incluye
-   al menos una cuenta vacía: es la ficha que más rinde. Si no la hay, no la finjas:
-   decláralo en `no_ensayado` del acta.
-3. Rellena `ensayo.yaml`: producto, `revision` (commit exacto), `repo` (checkout
-   **limpio en `revision`**: `git worktree add` (o `git archive`, y el acta avisará
-   de que no se puede comprobar el commit), nunca un checkout
-   sucio en otra rama; con varios repositorios usa `repos: { backend: …, web: … }`
-   y cita `backend/…`, `web/…`), lector de estado (`label_field: name` para diffs
-   legibles) y desmontaje. Valida con `paperfolk seal --dry-run` antes de seguir:
-   no escribe nada.
-4. Pide al responsable sus **apuestas** en `apuestas.md`: qué cree que fallará, qué
-   funcionará y qué no se podrá ensayar. Son opcionales: si no las da antes de
-   sellar, **borra** `apuestas.md` y dilo en tu respuesta; no selles la plantilla
-   (`seal` y el acta avisarían).
+1. Run `paperfolk init --out paperfolk-rehearsal` and work inside it
+   (`cd paperfolk-rehearsal`). Add the folder to the repo's `.gitignore`: the rehearsal
+   record is private.
+2. With the team, write **one sheet per customer** in `sheets/` (copy `sheet-1.yaml`): who
+   they are; their starting point (empty account, preloaded…); roles and devices (`desktop`,
+   `tablet` or `mobile` — one person with two devices is two roles but a single blind
+   customer who switches viewport; if the sheet says "mobile or computer", pick one and say
+   so in `profile`); the **promises sold**, each with a stable `id` and
+   `critical: true|false`; and the **Day 1** and **Day 2** tasks in business language. Set
+   `mutates_state: true` on every promise that writes data (sign-up, sold out, deletion…):
+   `check` won't accept screenshots alone as proof for it. Include at least one empty
+   account: it's the sheet that pays off most. If there isn't one, don't fake it: declare it
+   under `untested` in the report.
+3. Fill in `rehearsal.yaml`: the product, `revision` (the exact commit), `repo` (a checkout
+   **clean at `revision`**: `git worktree add` — or `git archive`, and the report will warn
+   that the commit can't be verified — never a dirty checkout on another branch; for several
+   repositories use `repos: { backend: …, web: … }` and cite `backend/…`, `web/…`), the state
+   reader (`label_field: name` for readable diffs) and the teardown. Validate with
+   `paperfolk seal --dry-run` before moving on: it writes nothing.
+4. Ask the owner for their **bets** in `bets.md`: what they think will break, what will work
+   and what can't be tested. Bets are optional: if the owner doesn't provide them before the
+   seal, **delete** `bets.md` and say so in your reply; never seal the template (`seal` and
+   the report would flag it).
 
-## Fase 1 · Brazo A: solo código (≈5 min, 0 navegadores)
+## Phase 1 · Arm A: code only (≈5 min, no browsers)
 
-Un subagente lee el repo contra las fichas y escribe `brazo-a.md`: por cada promesa,
-qué código la sostiene y qué riesgo ve, con `archivo:línea` completo desde la raíz de
-`repo` (o con el prefijo de `repos`). Sin ejecutar nada y sin leer `apuestas.md`.
-**Verifica tú** cada afirmación grave abriendo la línea citada (en TableRim y en
-Winerim un subagente afirmó algo falso).
+A subagent reads the repo against the sheets and writes `arm-a.md`: for each promise, what
+code backs it and what risk it sees, with a full `file:line` from the root of `repo` (or with
+the `repos` prefix). It runs nothing and doesn't read `bets.md`. **Verify every serious claim
+yourself** by opening the cited line (in TableRim and in Winerim, a subagent claimed
+something false).
 
-Después: `paperfolk seal`. Desde aquí, fichas, `ensayo.yaml`, `apuestas.md` y
-`brazo-a.md` quedan congelados (SHA-256 en `seal.json`). Si de verdad hay que
-cambiarlos, `paperfolk seal --force` deja el sello anterior en `history`.
+Then run `paperfolk seal`. From here on, the sheets, `rehearsal.yaml`, `bets.md` and
+`arm-a.md` are frozen (SHA-256 in `seal.json`) — these are the frozen bets. If you really
+have to change them, `paperfolk seal --force` keeps the previous seal in `history`.
 
-## Fase 2 · Entorno (≈5 min)
+## Phase 2 · Environment (≈5 min)
 
-1. Levanta un entorno **desechable** (nunca producción) con todos sus procesos:
-   API, web, _workers_, colas, cron. Anota cada PID, contenedor y puerto que crees.
-   Si ya hay una demo remota levantada, sigue «Entorno remoto» en Variantes.
-2. Usa un origen por cuenta si comparten cookies (`f1.lvh.me`, `f2.lvh.me`…): en
-   `localhost` las sesiones se pisan.
-3. Crea las cuentas y su punto de partida **por la vía oficial** (UI o API).
-4. Copia `snapshot.example.sh` a `snapshot.sh` y adapta la consulta: un JSON con una
-   colección por entidad de negocio y `id` estable en cada elemento. El lector tiene
-   que ver **también lo que el comensal no ve** (inactivos, borradores, ocultos): un
-   lector de la API pública convierte un alta fallida en «0 altas» y no distingue
-   borrado de ocultado. No lo cambies a mitad: `check` rechaza citar snapshots
-   leídos con lectores distintos.
-5. Humo: una captura de cada cuenta en su dispositivo. Luego `paperfolk snapshot S_0`.
+1. Bring up a **disposable** environment (never production) with all its processes: API,
+   web, workers, queues, cron. Note every PID, container and port you create. If a remote
+   demo is already running, follow "Remote environment" under Variants.
+2. Give each account its own origin if they would share cookies (`c1.lvh.me`, `c2.lvh.me`…):
+   on `localhost`, sessions overwrite each other.
+3. Create the accounts and their starting point **through official channels** (UI or API).
+4. Copy `snapshot.example.sh` to `snapshot.sh` and adapt the query: JSON with one collection
+   per business entity and a stable `id` on every item. The reader must **also see what
+   guests don't** (inactive, draft, hidden items): a reader built on the public API turns a
+   failed sign-up into "0 sign-ups" and can't tell deleted from hidden. Don't change it
+   midway: `check` rejects citing snapshots taken by different readers.
+5. Smoke test: one screenshot of each account on its device. Then run
+   `paperfolk snapshot S_0`.
 
-## Fase 3 · Clientes ciegos en dos actos (≈15 min)
+## Phase 3 · Blind customers in two acts (≈15 min)
 
-Un subagente por ficha y rol, **en paralelo**, cada uno con un navegador propio
-(Playwright o el que tenga tu arnés) en el viewport de su ficha. A cada uno le das solo:
+One subagent per sheet and role, **in parallel**, each with its own browser (Playwright, or
+whatever your harness provides) at its sheet's viewport. Give each one only this:
 
 ```text
-Eres <rol> de <cliente>. <punto de partida en una frase>.
-Hoy quieres: <encargos del Día N, tal cual la ficha>.
-Entra en <URL> con <usuario>/<contraseña>. No tienes acceso al código ni a soporte.
-Trabaja como lo haría esa persona. Escribe un diario en <ruta>: qué intentaste,
-qué lograste, qué no y por qué, con una captura en cada paso que importe
-(guárdalas en <carpeta de capturas>). No inventes lo que no viste.
+You are <role> at <customer>. <starting point in one sentence>.
+Today you want to: <Day N tasks, exactly as on the sheet>.
+Sign in at <URL> as <username>/<password>. You have no access to the code or to support.
+Work the way that person would. Keep a diary at <path>: what you tried, what worked, what
+didn't and why, with a screenshot at every step that matters (save them in <screenshots
+folder>). Don't make up anything you didn't see.
 ```
 
-El Cliente trabaja en su caja (p. ej. `/tmp/paperfolk-box-F1`), no en la carpeta del
-ensayo; pídele `diario-dia<N>.md` y `capturas/` en la raíz de su caja. Al cerrar cada
-acto, **copia tú** su diario a `diarios/<ficha>-dia<N>.md` y sus capturas a
-`capturas/<ficha>/` dentro de la carpeta del ensayo: `check` solo acepta capturas que
-estén ahí y sean imágenes de verdad.
+The customer works in their own box (e.g. `/tmp/paperfolk-box-C1`), not in the rehearsal
+folder; ask for `diary-day<N>.md` and `screenshots/` at the root of the box. At the end of
+each act, **you copy** their diary to `diaries/<sheet>-day<N>.md` and their screenshots to
+`screenshots/<sheet>/` inside the rehearsal folder: `check` only accepts screenshots stored
+there that are real images.
 
-1. **Acto 1 (Día 1).** Al terminar: `paperfolk snapshot S_1 --diff S_0`.
-2. **Noche del Regidor.** Lee diarios y diff. Si un cliente quedó bloqueado y el
-   Día 2 no tendría sentido, **desatáscalo por la vía oficial** como lo haría
-   soporte, anótalo y toma `paperfolk snapshot S_1b --diff S_1 --after-intervention`.
-   Si hace falta tiempo de negocio (ventas, reservas de mañana), créalo por la vía
-   oficial y dilo. Cualquier snapshot `--after-intervention` obliga a marcar en el
-   acta al menos una promesa o un hallazgo `tras_intervencion`.
-3. **Acto 2 (Día 2).** El mismo Cliente, con su sesión y sus notas del Día 1, recibe
-   los encargos del Día 2. Al terminar: `paperfolk snapshot S_2 --diff S_1b` (o
-   `--diff S_1` si no hubo intervención). Si te falta un diff entre dos snapshots que
-   ya existen, `paperfolk snapshot <tag> --diff <previo>` solo lo recalcula.
+1. **Act 1 (Day 1).** When it ends: `paperfolk snapshot S_1 --diff S_0`.
+2. **The stage manager's night.** Read the diaries and the diff. If a customer got stuck and
+   Day 2 would make no sense, **unblock them through official channels**, the way support
+   would, write it down and take `paperfolk snapshot S_1b --diff S_1 --after-intervention`.
+   If business time has to pass (sales, tomorrow's bookings), create it through official
+   channels and say so. Any `--after-intervention` snapshot requires at least one promise or
+   finding marked `after_intervention` in the report.
+3. **Act 2 (Day 2).** The same customer, with their Day 1 session and notes, gets the Day 2
+   tasks. When it ends: `paperfolk snapshot S_2 --diff S_1b` (or `--diff S_1` if there was no
+   intervention). If you're missing a diff between two existing snapshots,
+   `paperfolk snapshot <tag> --diff <previous>` just recomputes it.
 
-## Fase 4 · Triaje escéptico, acta y desmontaje (≈5 min)
+## Phase 4 · Skeptical triage, report and teardown (≈5 min)
 
-1. **Triaje.** Cada queja de un Cliente es un _candidato_. Se confirma solo con
-   navegador **y** estado (snapshot/diff) **o** código. **Contrasta el diario con sus
-   propias capturas** antes de creerlo: en Winerim un diario decía «Sí por defecto»
-   y su captura (y el código) decían «No». Si diario y captura discrepan, manda la
-   captura; si no hay captura del paso, es un candidato sin confirmar. Busca activamente la
-   explicación inocente: artefacto del entorno (worker sin arrancar, datos por SQL,
-   cookie compartida, hora fuera de servicio) o falso positivo (dos mesas pegadas no
-   son mesas solapadas). Lo que no se confirma va a `descartados`, nunca arriba.
-   Cada hallazgo confirmado lleva `gravedad`: `bloqueante` (impide la promesa que
-   nombra en `promesa`, que entonces tiene que estar `fallida` o `tras_intervencion`
-   con el mismo bloqueo que el `area` del hallazgo) o `friccion` (cuesta, pero la
-   promesa se cumple). Un cliente con hallazgos de `area: entrega` no puede salir
-   `entregar` a secas: escribe la guía o configuración en `condiciones_entrega`.
-   `promesa` es opcional en una `friccion` que no toca ninguna promesa vendida.
-2. **Estado de cada promesa** de cada ficha:
-   - `verificada`: el cliente lo consiguió y la evidencia lo respalda.
-   - `fallida` + `bloqueo`: `producto` (hay que cambiar el código), `oferta` (lo
-     vendido no existe así) o `entrega` (se arreglaría con guía o configuración, pero
-     el remedio no se probó en el ensayo).
-   - `tras_intervencion` + `intervencion.tipo`:
-     - `configuracion_entrega`: el remedio es configuración normal de entrega y **se
-       probó** (p. ej. rellenar el teléfono de la página pública desbloqueó a los
-       grupos de 9+). Se convierte en condición de entrega.
-     - `rescate` + `bloqueo_original` (`producto`/`oferta`): soporte hizo lo que el
-       cliente no podía. Arrastra el bloqueo.
-   - `no_ensayada` + `motivo`: no hubo forma de probarlo (reloj, canal de
-     mensajería, offline, otro aparato…). Sale sola en «No ensayado» del acta: no
-     la repitas en `no_ensayado[]`, que es para lo que **no** está en las fichas.
-   - Una `verificada` (o `tras_intervencion` por `configuracion_entrega`) con
-     `muta_estado: true` cita un `diff` con `cambio` (lo más exacto posible:
-     `wines[id=324144].vintage`, no `wines`, que con varios clientes cambia casi
-     siempre) o un `snapshot` cuyo `campo` tenga otro valor que en `S_0`. Si el lector de verdad no puede verlo, escribe por qué en
-     `sin_lector`: queda como aviso en el acta.
-3. Escribe `acta.json` (ver abajo) y ejecuta `paperfolk check`. Solo la salida `2`
-   es un error que corregir; `1` (algún `no_entregar`) y `3` (algún
-   `sin_base_para_decidir`) son veredictos válidos. **No maquilles estados para
-   cambiar el veredicto.**
-4. `paperfolk report` → `acta.html`. Ábrelo y revísalo en escritorio y en móvil.
-5. **Desmontaje.** Ejecuta la lista `desmontaje` de `ensayo.yaml`, mata por PID lo que
-   arrancaste, baja contenedores y comprueba que no queda nada (puertos, procesos,
-   cuentas de prueba). Dilo en tu respuesta final.
+1. **Triage.** Every customer complaint is a _candidate_. It's confirmed only by the browser
+   **and** either state (snapshot/diff) **or** code. **Check the diary against its own
+   screenshots** before believing it: in Winerim a diary said "Yes by default" while its
+   screenshot (and the code) said "No". If diary and screenshot disagree, the screenshot
+   wins; if there's no screenshot of the step, it's an unconfirmed candidate. Actively look
+   for the innocent explanation: an environment artifact (worker not started, data inserted
+   via SQL, shared cookie, outside service hours) or a false positive (two adjacent tables
+   aren't overlapping tables). Anything unconfirmed goes under `dismissed`, never up top.
+   Every confirmed finding has a `severity`: `blocker` (it prevents the promise named in
+   `promise`, which must then be `failed` or `after_intervention` with the same blocker as
+   the finding's `area`) or `friction` (it's hard, but the promise is kept). A customer with
+   `area: delivery` findings can't come out as a plain `ship`: write the guidance or setup
+   under `delivery_conditions`. `promise` is optional on a `friction` finding that doesn't
+   touch any promise sold.
+2. **The state of every promise** on every sheet:
+   - `verified`: the customer got it done and the evidence backs it up.
+   - `failed` + `blocked_by`: `product` (the code has to change), `offer` (what was sold
+     doesn't exist that way) or `delivery` (guidance or setup would fix it, but the remedy
+     wasn't tested during the rehearsal).
+   - `after_intervention` + `intervention.type`:
+     - `delivery_setup`: the remedy is ordinary delivery setup and **was tested** (e.g.
+       filling in the restaurant's phone number on the public page unblocked groups of 9+).
+       It becomes a delivery condition.
+     - `rescue` + `blocked_by` (`product`/`offer`): support did what the customer couldn't.
+       The blocker carries over.
+   - `untested` + `reason`: there was no way to test it (clock, messaging channel, offline,
+     another device…). It shows up in the report's "Not tested" section on its own: don't
+     repeat it in `untested[]`, which is for things that are **not** on the sheets.
+   - A `verified` promise (or an `after_intervention` one via `delivery_setup`) with
+     `mutates_state: true` cites a `diff` with a `change` (as precise as possible:
+     `wines[id=324144].vintage`, not `wines`, which almost always changes with several
+     customers) or a `snapshot` whose `field` has a different value than in `S_0`. If the
+     reader truly can't see it, explain why in `no_reader`: it shows up as a notice in the
+     report.
+3. Write `report.json` (see below) and run `paperfolk check`. Only exit code `2` is an error
+   to fix; `1` (some customer is `do_not_ship`) and `3` (some customer is
+   `insufficient_evidence`) are valid verdicts. **Don't massage states to change the
+   verdict.**
+4. Run `paperfolk report` → `report.html`. Open it and review it on desktop and on mobile.
+5. **Teardown.** Run the `teardown` list from `rehearsal.yaml`, kill by PID whatever you
+   started, bring down containers and check that nothing is left (ports, processes, test
+   accounts). Say so in your final reply.
 
-### Cómo calcula `check` el veredicto (por ficha)
+### How `check` computes the verdict (per sheet)
 
-| Si…                                                                                        | Veredicto                   |
-| ------------------------------------------------------------------------------------------ | --------------------------- |
-| una promesa crítica `fallida` por `producto`/`oferta`, o `tras_intervencion` con `rescate` | `no_entregar`               |
-| si no: una crítica `no_ensayada`, o `fallida` por `entrega` sin remedio probado            | `sin_base_para_decidir`     |
-| si no: alguna `configuracion_entrega` o `condiciones_entrega`                              | `entregar_con_ayuda`        |
-| si no: todas las críticas `verificada`                                                     | `entregar` (en lo ensayado) |
+| If…                                                                                       | Verdict                       |
+| ----------------------------------------------------------------------------------------- | ----------------------------- |
+| a critical promise is `failed` by `product`/`offer`, or `after_intervention` via `rescue` | `do_not_ship`                 |
+| otherwise: a critical one is `untested`, or `failed` by `delivery` with no tested remedy  | `insufficient_evidence`       |
+| otherwise: any `delivery_setup` or `delivery_conditions`                                  | `ship_with_help`              |
+| otherwise: every critical promise is `verified`                                           | `ship` (for what was tested)  |
 
-Las promesas no críticas no bloquean ni quitan base, aunque tengan un hallazgo
-bloqueante: salen en el acta y en «Qué arreglar». Si un bloqueo de una promesa no
-crítica impediría la entrega, esa promesa debía ser crítica, y eso se decide en la
-ficha antes de sellar. Una `configuracion_entrega` en cualquier promesa sí añade su
-condición. Si escribes
-`veredicto_redactado` y no coincide con el calculado, `check` falla y te dice por qué.
-Salida: `0` entregar (con o sin ayuda), `1` algún `no_entregar`, `3` algún
-`sin_base_para_decidir`, `2` acta inválida, lo sellado cambió, algún snapshot es
-anterior al primer sello o un diff va hacia atrás.
+Non-critical promises never block or make the evidence insufficient, even with a blocker
+finding: they appear in the report and under "Fix first". If a blocker on a non-critical
+promise would really prevent shipping, that promise should have been critical, and that's
+decided on the sheet before sealing. A `delivery_setup` on any promise still adds its
+condition. If you write a `written_verdict` that doesn't match the computed one, `check`
+fails and tells you why. Exit codes: `0` ship (with or without help), `1` some customer is
+`do_not_ship`, `3` some customer is `insufficient_evidence`, `2` the report is invalid,
+something sealed changed, a snapshot predates the first seal or a diff runs backwards.
 
-### `acta.json`
+### `report.json`
 
 ```json
 {
   "version": 1,
-  "fichas": [
+  "sheets": [
     {
-      "id": "F1",
-      "resumen": "Reserva, alergias y borrado funcionan; los grupos de 9+ necesitan el teléfono.",
-      "promesas": [
+      "id": "C1",
+      "summary": "Booking, allergies and deletion work; groups of 9+ need the phone number.",
+      "promises": [
         {
-          "id": "F1.reserva-grupo",
-          "estado": "tras_intervencion",
-          "intervencion": {
-            "tipo": "configuracion_entrega",
-            "descripcion": "Rellenar el teléfono del local en la página pública."
+          "id": "C1.group-booking",
+          "state": "after_intervention",
+          "intervention": {
+            "type": "delivery_setup",
+            "description": "Fill in the restaurant's phone number on the public page."
           },
-          "evidencias": [
-            { "tipo": "captura", "ruta": "capturas/F1/14-grupo-9.png" },
-            { "tipo": "diff", "de": "S_1b", "a": "S_2", "cambio": "cuentas" }
+          "evidence": [
+            { "type": "screenshot", "path": "screenshots/C1/14-group-of-9.png" },
+            { "type": "diff", "from": "S_1b", "to": "S_2", "change": "accounts" }
           ]
         },
         {
-          "id": "F1.alergias",
-          "estado": "verificada",
-          "evidencias": [{ "tipo": "snapshot", "tag": "S_2", "campo": "cuentas" }]
+          "id": "C1.allergies",
+          "state": "verified",
+          "evidence": [{ "type": "snapshot", "tag": "S_2", "field": "accounts" }]
         },
         {
-          "id": "F1.sentar-movil",
-          "estado": "fallida",
-          "bloqueo": "producto",
-          "evidencias": [{ "tipo": "codigo", "ref": "web/src/sync/store.ts:372" }]
+          "id": "C1.seat-from-mobile",
+          "state": "failed",
+          "blocked_by": "product",
+          "evidence": [{ "type": "code", "ref": "web/src/sync/store.ts:372" }]
         },
         {
-          "id": "F1.avisos",
-          "estado": "no_ensayada",
-          "motivo": "No hay canal de mensajería en local."
+          "id": "C1.notifications",
+          "state": "untested",
+          "reason": "No messaging channel in the local environment."
         }
       ],
-      "condiciones_entrega": [],
-      "arreglar": {
-        "producto": ["Dejar operar al camarero con sesión desde el móvil."],
-        "oferta": [],
-        "entrega": ["Exigir el teléfono del local al dar de alta."]
+      "delivery_conditions": [],
+      "fix": {
+        "product": ["Let the waiter work from a signed-in session on mobile."],
+        "offer": [],
+        "delivery": ["Require the restaurant's phone number at sign-up."]
       }
     }
   ],
-  "hallazgos": [
+  "findings": [
     {
-      "id": "H1",
-      "titulo": "El camarero queda bloqueado en el móvil",
-      "ficha": "F1",
-      "promesa": "F1.sentar-movil",
-      "area": "producto",
-      "gravedad": "bloqueante",
-      "evidencias": [
-        { "tipo": "captura", "ruta": "capturas/F1/08-movil.png" },
-        { "tipo": "codigo", "ref": "web/src/sync/store.ts:372-380" }
+      "id": "F1",
+      "title": "The waiter gets stuck on mobile",
+      "sheet": "C1",
+      "promise": "C1.seat-from-mobile",
+      "area": "product",
+      "severity": "blocker",
+      "evidence": [
+        { "type": "screenshot", "path": "screenshots/C1/08-mobile.png" },
+        { "type": "code", "ref": "web/src/sync/store.ts:372-380" }
       ]
     }
   ],
-  "descartados": [
+  "dismissed": [
     {
-      "titulo": "Avisos 222 min antes",
-      "tipo": "artefacto_entorno",
-      "motivo": "El ensayo se jugó fuera de horario de servicio."
+      "title": "Reminders sent 222 min early",
+      "type": "environment_artifact",
+      "reason": "The rehearsal ran outside service hours."
     }
   ],
-  "no_ensayado": [{ "ficha": "F1", "texto": "Modo sin conexión", "motivo": "No se cortó la red." }]
+  "untested": [{ "sheet": "C1", "text": "Offline mode", "reason": "The network was never cut." }]
 }
 ```
 
-Rutas de evidencia: las capturas, dentro de `capturas/` de la carpeta del ensayo; el
-código, relativo a `producto.repo` o con el nombre de `producto.repos` delante (que no
-pueden ser la carpeta del ensayo). Nunca `..`. El `cambio` de una evidencia `diff`
-tiene que ser una ruta (o prefijo) que de verdad cambia en ese diff; si no, `check`
-lo rechaza y te dice qué rutas cambian.
-Los diffs que citas se recalculan desde los dos snapshots (el previo antes que el
-siguiente); el `diff-*.txt` que genera `snapshot --diff` tiene que existir porque el
-acta lo enlaza. Cada hallazgo es una frase de negocio, no un volcado técnico.
+Reference:
 
-## Variantes
+- **Per sheet:** `id`, `summary`, `promises[]`; optional `delivery_conditions[]`,
+  `fix: { product, offer, delivery }` (each list defaults to empty) and `written_verdict`
+  (`ship` | `ship_with_help` | `do_not_ship` | `insufficient_evidence`).
+- **Promises, by `state`:** `verified` (`evidence`, optional `no_reader` and `note`);
+  `failed` (`blocked_by`: `product` | `offer` | `delivery`, `evidence`, optional `note`);
+  `after_intervention` (`intervention`: `{ type: "delivery_setup", description }` or
+  `{ type: "rescue", description, blocked_by: "product" | "offer" }`, `evidence`,
+  optional `no_reader` and `note`); `untested` (`reason`).
+- **Evidence, by `type`:** `screenshot` (`path`, optional `note`), `diff` (`from`, `to`,
+  optional `change`), `snapshot` (`tag`, optional `field`), `code` (`ref`: `path/file.ts:12` or `…:12-20`).
+- **Findings:** `id`, `title`, `sheet`, `promise` (required for a `blocker`), `area`
+  (`product` | `offer` | `delivery`), `severity` (`blocker` | `friction`),
+  `after_intervention` (default `false`), `evidence`.
+- **Dismissed:** `title`, `type` (`environment_artifact` | `false_positive` |
+  `unconfirmed`), `reason`, optional `sheet`.
+- **Untested:** `text`, `reason`, optional `sheet`.
 
-**Entorno remoto ya levantado** (demo del cliente, staging). No lo levantas ni lo
-apagas: anota en `ensayo.yaml` la URL y quién lo mantiene, y en `desmontaje` lo que
-tú creas (cuentas, datos de prueba, sesiones), nunca PIDs ajenos. Pide permiso
-antes de escribir en él. Aísla cada ficha con un perfil de navegador propio (otro
-contexto de Playwright): en un mismo origen remoto no puedes usar `f1.lvh.me`. El
-lector de estado va por una vía de solo lectura que te den (usuario de solo lectura,
-endpoint de administración de lectura); si solo tienes la API pública, dilo en
-`read_only_how` y ten en cuenta que no ve inactivos.
+Evidence paths: screenshots live under the rehearsal folder's `screenshots/`; code is
+relative to `product.repo`, or prefixed with a `product.repos` name (neither can be the
+rehearsal folder). Never `..`. The `change` of a `diff` piece of evidence must be a path (or
+prefix) that really changes in that diff; otherwise `check` rejects it and tells you which
+paths do change. The diffs you cite are recomputed from their two snapshots (the earlier one
+before the later one), and the `diff-*.txt` written by `snapshot --diff` must exist because
+the report links to it. Each finding is one sentence in business language, not a technical
+dump.
 
-**Una sola cuenta compartida, en secuencia.** Si no hay una cuenta por ficha, las
-fichas dejan de ser independientes: el estado de F1 es el punto de partida de F2.
-Dilo en `punto_de_partida` de cada ficha («tras F1»). Corre los Clientes **uno tras
-otro**, nunca en paralelo, y toma un snapshot entre cada uno para poder atribuir los
-cambios: `S_0`, `S_1F1`, `S_1F2`, `S_1F3` (las etiquetas no llevan `-`), y cita en
-cada promesa el diff de su tramo (`S_1F1 → S_1F2` para F2). No acredites como
-independientes dos altas hechas sobre la misma cuenta, y una promesa que «ya hizo
-otra ficha» es `no_ensayada` con ese motivo.
+## Variants
 
-**Modo feature** («¿está sólida esta función antes de mergear?», ~10 min). Una o dos
-fichas con las promesas sacadas de los **criterios de aceptación** de la feature
-(flujo feliz, móvil, rol sin permiso, recarga o doble envío), un solo acto (`dia_2`
-vacío) y `S_0 → S_1`. El Brazo A lee **solo el diff de la rama** y el código que toca.
-`apuestas.md` es opcional. Al presentar el acta, di que es el resultado de esa
-función, nunca «el producto está listo».
+**Remote environment already running** (a customer demo, staging). You don't start or stop
+it: record the URL and who maintains it in `rehearsal.yaml`, and under `teardown` list what
+you create (accounts, test data, sessions), never other people's PIDs. Ask for permission
+before writing to it. Isolate each sheet in its own browser profile (a separate Playwright
+context): on a single remote origin you can't use `c1.lvh.me`. The state reader goes through
+whatever read-only access you're given (a read-only user, a read-only admin endpoint); if
+all you have is the public API, say so in `read_only_how` and remember it can't see inactive
+items.
 
-**Producto entero** (varias tandas). Escribe `mapa.yaml` (`paperfolk init --map`) con
-las capacidades del producto y corrígelo con el responsable antes de empezar; cada
-tanda es una carpeta de ensayo normal cuyas promesas citan su `capacidad`. Tras cada
-tanda, `paperfolk coverage --map mapa.yaml --runs <tandas>` dice qué falta: propón
-la siguiente tanda con los huecos críticos.
+**One shared account, in sequence.** Without one account per sheet, sheets are no longer
+independent: C1's final state is C2's starting point. Say so in each sheet's
+`starting_point` ("after C1"). Run the customers **one after another**, never in parallel,
+and take a snapshot between each so changes can be attributed: `S_0`, `S_1C1`, `S_1C2`,
+`S_1C3` (tags can't contain `-`), and have each promise cite the diff for its own stretch
+(`S_1C1 → S_1C2` for C2). Don't credit two sign-ups on the same account as independent, and
+a promise that "another sheet already did" is `untested` with that reason.
 
-## Adaptación por arnés
+**Feature mode** ("is this feature solid enough to merge?", ~10 min). One or two sheets with
+promises taken from the feature's **acceptance criteria** (happy path, mobile, a role without
+permission, a reload or double submit), a single act (empty `day_2`) and `S_0 → S_1`. Arm A
+reads **only the branch diff** and the code it touches. `bets.md` is optional. When you
+present the report, say it covers that feature, never "the product is ready".
 
-**Claude Code.** Instala el Skill en `.claude/skills/paperfolk-rehearse/SKILL.md` del
-repo (o `~/.claude/skills/`). Lanza Brazo A y cada Cliente ciego con la herramienta
-_Task_ (subagentes), cada uno con su propio navegador (servidor MCP de Playwright)
-y **sin** herramientas de lectura del repo ni terminal: la ceguera la impone la
-lista de herramientas, no la instrucción.
+**Full product** (several batches). Write `map.yaml` (`paperfolk init --map`) with the
+product's capabilities and review it with the owner before starting; each batch is a regular
+rehearsal folder whose promises cite their `capability`. After each batch,
+`paperfolk coverage --map map.yaml --runs <batches>` shows what's missing: propose the next
+batch from the critical gaps.
 
-**Antigravity / moa.** Pon este archivo en la carpeta de skills del proyecto o enlázalo
-desde `AGENTS.md`. Los Clientes ciegos son subagentes asíncronos con navegador y un
-directorio de trabajo vacío fuera del repo (p. ej. `/tmp/paperfolk-box-F1`), con solo
-su encargo. Un modelo rápido basta para el Cliente; usa el más capaz para el Regidor
-y el triaje.
+## Per-harness adaptation
 
-**Codex.** Añade a `AGENTS.md` del repo: «Para un ensayo de pre-lanzamiento, sigue
-`paperfolk-rehearsal/SKILL.md`». Cada Cliente ciego es una sesión separada lanzada en
-un directorio vacío fuera del repo, con navegador (Playwright) y sin acceso al
-checkout. El intercambio con el Regidor es solo por archivos: diario y capturas.
+**Claude Code.** Install the skill at `.claude/skills/paperfolk-rehearse/SKILL.md` in the
+repo (or `~/.claude/skills/`). Launch Arm A and each blind customer with the _Task_ tool
+(subagents), each with its own browser (the Playwright MCP server) and **without** repo
+reading tools or a terminal: the tool list enforces blindness, not the instructions.
 
-En cualquier arnés: si no puedes aislar de verdad al Cliente, dilo en el acta
-(`no_ensayado` o `descartados`) en vez de afirmar que fue ciego.
+**Antigravity / moa.** Put this file in the project's skills folder or link it from
+`AGENTS.md`. Blind customers are async subagents with a browser and an empty working
+directory outside the repo (e.g. `/tmp/paperfolk-box-C1`), holding only their task. A fast
+model is enough for a customer; use the most capable one for the stage manager and the
+triage.
+
+**Codex.** Add to the repo's `AGENTS.md`: "For a pre-launch rehearsal, follow
+`paperfolk-rehearsal/SKILL.md`." Each blind customer is a separate session started in an
+empty directory outside the repo, with a browser (Playwright) and no access to the checkout.
+The only exchange with the stage manager is through files: the diary and the screenshots.
+
+In any harness: if you can't truly isolate a customer, say so in the report (`untested` or
+`dismissed`) instead of claiming the run was blind.

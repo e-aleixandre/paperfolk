@@ -1,0 +1,139 @@
+{
+  "captured_at": "2026-12-18T09:05:00Z",
+  "accounts": [
+    {
+      "id": "oak-grill",
+      "floor_plans": [
+        {
+          "id": 10,
+          "name": "Main"
+        }
+      ],
+      "services": [
+        {
+          "id": 1,
+          "name": "Lunch",
+          "from": "14:00",
+          "to": "16:00"
+        },
+        {
+          "id": 2,
+          "name": "Dinner",
+          "from": "20:00",
+          "to": "23:00"
+        }
+      ],
+      "tables": [
+        {
+          "id": 101,
+          "label": "1",
+          "min_covers": 2
+        },
+        {
+          "id": 102,
+          "label": "2",
+          "min_covers": 2
+        },
+        {
+          "id": 103,
+          "label": "3",
+          "min_covers": 2
+        },
+        {
+          "id": 104,
+          "label": "4",
+          "min_covers": 2
+        },
+        {
+          "id": 105,
+          "label": "5",
+          "min_covers": 2
+        },
+        {
+          "id": 106,
+          "label": "6",
+          "min_covers": 2
+        },
+        {
+          "id": 107,
+          "label": "7",
+          "min_covers": 2
+        },
+        {
+          "id": 108,
+          "label": "8",
+          "min_covers": 2
+        },
+        {
+          "id": 109,
+          "label": "9",
+          "min_covers": 4
+        }
+      ],
+      "reservations": [
+        {
+          "id": 41,
+          "status": "cancelled",
+          "guest": "Prieto",
+          "cancelled_by": "restaurant"
+        },
+        {
+          "id": 42,
+          "status": "confirmed",
+          "guest": "Vidal"
+        }
+      ],
+      "guests": []
+    },
+    {
+      "id": "harbor-tavern",
+      "info": {
+        "phone": "+34960000000"
+      },
+      "floor_plans": [
+        {
+          "id": 1,
+          "name": "Main room"
+        }
+      ],
+      "reservations": [
+        {
+          "id": 31,
+          "status": "booked",
+          "covers": 4,
+          "guest": 7
+        },
+        {
+          "id": 32,
+          "status": "booked",
+          "covers": 2,
+          "guest": 7
+        },
+        {
+          "id": 33,
+          "status": "booked",
+          "covers": 10,
+          "guest": null
+        }
+      ],
+      "guests": [
+        {
+          "id": 7,
+          "name": null,
+          "phone": null,
+          "erased_at": "2026-12-18T09:03:00Z"
+        }
+      ],
+      "allergy_records": [
+        {
+          "id": 1,
+          "guest": 7,
+          "allergens": [
+            "shellfish"
+          ],
+          "consent": "withdrawn"
+        }
+      ]
+    }
+  ]
+}

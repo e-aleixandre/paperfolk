@@ -1,29 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { describirDesvio, desvioDe, hayDesvio } from "../../src/core/seal.js";
+import { describeDrift, driftOf, hasDrift } from "../../src/core/seal.js";
 
 const h = (c: string) => c.repeat(64);
 
-describe("desvioDe", () => {
-  it("lists changed, new and removed files in a stable order", () => {
-    const desvio = desvioDe(
-      { "fichas/b.yaml": h("1"), "ensayo.yaml": h("2"), "apuestas.md": h("3") },
-      { "ensayo.yaml": h("9"), "fichas/b.yaml": h("1"), "brazo-a.md": h("4") },
+describe("driftOf", () => {
+  it("lists changed, added and removed files in a stable order", () => {
+    const drift = driftOf(
+      { "sheets/b.yaml": h("1"), "rehearsal.yaml": h("2"), "bets.md": h("3") },
+      { "rehearsal.yaml": h("9"), "sheets/b.yaml": h("1"), "arm-a.md": h("4") },
     );
-    expect(desvio).toEqual({
-      cambiados: ["ensayo.yaml"],
-      nuevos: ["brazo-a.md"],
-      quitados: ["apuestas.md"],
+    expect(drift).toEqual({
+      changed: ["rehearsal.yaml"],
+      added: ["arm-a.md"],
+      removed: ["bets.md"],
     });
-    expect(hayDesvio(desvio)).toBe(true);
-    expect(describirDesvio(desvio)).toEqual([
-      "ensayo.yaml cambió después de sellar",
-      "brazo-a.md apareció después de sellar",
-      "apuestas.md desapareció después de sellar",
+    expect(hasDrift(drift)).toBe(true);
+    expect(describeDrift(drift)).toEqual([
+      "rehearsal.yaml changed after sealing",
+      "arm-a.md appeared after sealing",
+      "bets.md disappeared after sealing",
     ]);
   });
 
   it("finds no drift when the hashes match", () => {
-    const files = { "ensayo.yaml": h("a") };
-    expect(hayDesvio(desvioDe(files, { ...files }))).toBe(false);
+    const files = { "rehearsal.yaml": h("a") };
+    expect(hasDrift(driftOf(files, { ...files }))).toBe(false);
   });
 });

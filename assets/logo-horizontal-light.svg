@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 514 96" role="img" aria-label="Paperfolk">
+  <title>Paperfolk</title>
+  <g transform="scale(6)">
+    <path fill="#352219" d="M1 5.5 9 1V5L5 7.25V15L1 12.75Z M6 8 14 3.5V7.5L10 9.75V15L6 12.75Z"/>
+    <path fill="#DB6900" d="M11 10.5 15 8.25V12.75L11 15Z"/>
+  </g>
+  <g fill="#352219" fill-rule="evenodd" transform="translate(108 26) scale(.92)">
+    <path transform="translate(0 0)" d="M0 0H13V5C16 1 20 -1 27 -1H30Q49 -1 49 19V31Q49 51 30 51H27Q18 51 13 45V63L0 70Z M13 21V29Q13 39 22 39H27Q36 39 36 29V21Q36 11 27 11H22Q13 11 13 21Z"/>
+    <path transform="translate(55 0)" d="M2 14Q3 -1 21 -1H28Q47 -1 47 17V50H34V44Q30 51 20 51H16Q0 51 0 36Q0 21 17 21H34V18Q34 10 26 10H22Q16 10 15 14Z M34 30H19Q13 30 13 35Q13 40 20 40H24Q34 40 34 31Z"/>
+    <path transform="translate(110 0)" d="M0 0H13V5C16 1 20 -1 27 -1H30Q49 -1 49 19V31Q49 51 30 51H27Q18 51 13 45V63L0 70Z M13 21V29Q13 39 22 39H27Q36 39 36 29V21Q36 11 27 11H22Q13 11 13 21Z"/>
+    <path transform="translate(165 0)" d="M49 29H13V31Q13 40 22 40H27Q34 40 35 35H48Q46 51 28 51H21Q0 51 0 30V20Q0 -1 21 -1H28Q49 -1 49 20Z M13 20H36V19Q36 10 27 10H22Q13 10 13 19Z"/>
+    <path transform="translate(221 0)" d="M0 0H13V8Q17 0 27 0H33V13H25Q13 13 13 25V50H0Z"/>
+    <path transform="translate(257 0)" d="M10 50V12H0V0H10V-2Q10 -20 29 -20H44L37 -9H30Q23 -9 23 -2V0H39V12H23V50Z"/>
+    <path transform="translate(298 0)" d="M0 20Q0 -1 21 -1H29Q50 -1 50 20V30Q50 51 29 51H21Q0 51 0 30Z M13 21V29Q13 39 22 39H28Q37 39 37 29V21Q37 11 28 11H22Q13 11 13 21Z"/>
+    <path transform="translate(355 0)" d="M0 -20H13V32Q13 38 19 38H24V50H16Q0 50 0 34Z"/>
+    <path transform="translate(384 0)" d="M0 -20H13V19H17L34 0H50L29 24 51 50H34L17 31H13V50H0Z"/>
+  </g>
+</svg>

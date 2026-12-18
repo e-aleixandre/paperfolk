@@ -1,0 +1,48 @@
+# Paperfolk · pre-launch dress rehearsal.
+# It answers "what happens if we ship to these customers tomorrow?". Fill it in
+# before sealing (paperfolk seal): after that, every change is recorded.
+# Check it without sealing: paperfolk seal --dry-run
+#
+# Required: version, product.name, product.revision, timezone and snapshot
+# (command, read_only, read_only_how). Everything else is optional. An unknown
+# key is an error: it is almost always a typo.
+version: 1
+
+product:
+  name: Comanda # what the customer calls it
+  revision: main@3f2a9c1 # exact commit under rehearsal (git rev-parse --short HEAD)
+  url: http://127.0.0.1:5173 # disposable environment (local or remote demo), never production
+  # Clean checkout at `revision` (git worktree add). `check` verifies every
+  # file:line citation there and warns if it is dirty, on another commit, or
+  # not git (git archive).
+  repo: ../comanda
+  # A product spread over several repositories: use `repos` instead of `repo`
+  # and prefix code citations with the name (backend/src/x.ts:12, web/app/y.ts:40).
+  # repos:
+  #   backend: ../comanda-backend
+  #   web: ../comanda-web
+
+timezone: Europe/Madrid
+owner: Ana (product) # optional: who decides the launch with the report in hand
+
+# Reading of the business state between acts: S_0 before Day 1, S_1 after
+# Day 1, S_1b if the stage manager intervenes, S_2 after Day 2. Paperfolk runs
+# this program (no shell) with the tag as its last argument and stores its
+# output in snapshots/<tag>.json.
+snapshot:
+  command: ["./snapshot.sh"] # copy snapshot.example.sh and adapt it
+  timeout_seconds: 60 # optional
+  format: json # optional: json (recommended) or text
+  read_only: true # required: the reader never writes
+  read_only_how: >- # required: how you know it cannot write
+    Postgres user paperfolk_ro with SELECT only, and every query inside
+    BEGIN TRANSACTION READ ONLY.
+  ignore_fields: [captured_at, updated_at, last_seen_at] # optional: noise the diff skips
+  # Optional: field the diff shows next to an id, as in reservations[id=7] (Ada Lovelace).
+  label_field: name
+
+# What to remove when done (the agent runs it, not Paperfolk). Optional.
+teardown:
+  - docker compose -p comanda-rehearsal down -v
+  - kill by PID the dev servers started for the rehearsal
+  - delete the test accounts created through the official API

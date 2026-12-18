@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "sheets": [
+    {
+      "id": "C1",
+      "summary": "Built, published and changed prices on mobile; needs a short publishing guide.",
+      "promises": [
+        {
+          "id": "C1.menu",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "diff",
+              "from": "S_0",
+              "to": "S_1",
+              "change": "accounts[id=lookout-tavern].published"
+            },
+            {
+              "type": "screenshot",
+              "path": "screenshots/C1/38-published.png"
+            }
+          ]
+        },
+        {
+          "id": "C1.mobile-prices",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C1/34-mobile-save.png"
+            },
+            {
+              "type": "diff",
+              "from": "S_0",
+              "to": "S_1",
+              "change": "accounts[id=lookout-tavern].dishes"
+            }
+          ]
+        },
+        {
+          "id": "C1.pdf",
+          "state": "untested",
+          "reason": "The PDF-reading worker did not start locally."
+        }
+      ],
+      "delivery_conditions": [
+        "3-step guide: Dishes → Publish → The menu, and warn that on mobile “Save” does not publish."
+      ],
+      "fix": {
+        "product": [
+          "Surface the publish reminder when saving on mobile."
+        ],
+        "offer": [],
+        "delivery": [
+          "3-step publishing guide."
+        ]
+      },
+      "written_verdict": "ship_with_help"
+    },
+    {
+      "id": "C2",
+      "summary": "Did everything unaided and the database confirms it.",
+      "promises": [
+        {
+          "id": "C2.team",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C2/05-team.png"
+            },
+            {
+              "type": "diff",
+              "from": "S_0",
+              "to": "S_1",
+              "change": "accounts[id=nomad-bistro].team"
+            }
+          ]
+        },
+        {
+          "id": "C2.sold-out",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C2/20-qr-sold-out.png"
+            },
+            {
+              "type": "diff",
+              "from": "S_0",
+              "to": "S_1",
+              "change": "accounts[id=nomad-bistro].sold_out"
+            }
+          ]
+        }
+      ],
+      "written_verdict": "ship"
+    },
+    {
+      "id": "C3",
+      "summary": "Margin and stock count work, but the variance in euros — what was sold — could not be proven.",
+      "promises": [
+        {
+          "id": "C3.margin",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C3/03-simulator-plus-1eur.png"
+            },
+            {
+              "type": "diff",
+              "from": "S_0",
+              "to": "S_1",
+              "change": "accounts[id=grill-and-bar].dishes"
+            }
+          ]
+        },
+        {
+          "id": "C3.stock-count",
+          "state": "verified",
+          "evidence": [
+            {
+              "type": "snapshot",
+              "tag": "S_1",
+              "field": "accounts"
+            },
+            {
+              "type": "screenshot",
+              "path": "screenshots/C3/13-mobile-count1-after-reload.png"
+            }
+          ],
+          "note": "Closed two stock counts; one was lost on reload."
+        },
+        {
+          "id": "C3.variance",
+          "state": "untested",
+          "reason": "Both stock counts landed in the same minute with no sales in between, and the interface does not let you date an initial count."
+        },
+        {
+          "id": "C3.kitchen-role",
+          "state": "failed",
+          "blocked_by": "offer",
+          "evidence": [
+            {
+              "type": "screenshot",
+              "path": "screenshots/C3/05-team-invited.png"
+            },
+            {
+              "type": "code",
+              "ref": "backend/src/domain/team.ts:14-24"
+            }
+          ]
+        }
+      ],
+      "fix": {
+        "product": [
+          "Keep the stock-count draft on reload.",
+          "Let the user date the initial stock count."
+        ],
+        "offer": [
+          "Stop selling a Kitchen role that does not exist."
+        ],
+        "delivery": []
+      },
+      "written_verdict": "ship_with_help"
+    }
+  ],
+  "findings": [
+    {
+      "id": "H1",
+      "title": "The simulator sends you to publish in “The menu”, where there is no publish button",
+      "sheet": "C3",
+      "promise": "C3.margin",
+      "area": "product",
+      "severity": "friction",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C3/17-menu-pending-publish.png"
+        },
+        {
+          "type": "code",
+          "ref": "backoffice/src/features/pricing/PriceSimulatorDialog.tsx:271"
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "title": "The stock count is lost on reload without “Save draft”",
+      "sheet": "C3",
+      "promise": "C3.stock-count",
+      "area": "product",
+      "severity": "friction",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C3/13-mobile-count1-after-reload.png"
+        },
+        {
+          "type": "code",
+          "ref": "backoffice/src/features/stockCounts/StockCountEditor.tsx:108-110"
+        }
+      ]
+    },
+    {
+      "id": "H3",
+      "title": "There is no Kitchen role: you must grant Manager, who sees margins",
+      "sheet": "C3",
+      "promise": "C3.kitchen-role",
+      "area": "offer",
+      "severity": "blocker",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "path": "screenshots/C3/05-team-invited.png"
+        },
+        {
+          "type": "code",
+          "ref": "backend/src/domain/team.ts:14-24"
+        }
+      ]
+    }
+  ],
+  "dismissed": [
+    {
+      "title": "“Most ordered” does not appear with 58 coulants sold",
+      "type": "environment_artifact",
+      "sheet": "C3",
+      "reason": "Sales were seeded through SQL, bypassing the official ingestion."
+    },
+    {
+      "title": "One sheet's session shows up in another",
+      "type": "environment_artifact",
+      "reason": "Cookie shared on localhost; it does not happen with one origin per account."
+    }
+  ],
+  "untested": []
+}

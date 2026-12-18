@@ -1,70 +1,70 @@
-import type { FichaEvaluada, SnapshotInfo } from "./check.js";
+import type { EvaluatedSheet, SnapshotInfo } from "./check.js";
 import type { Problem } from "./issues.js";
-import type { Acta, Bloqueo, Evidencia, PromesaActa, Seal } from "./schemas.js";
+import type { Blocker, Evidence, PromiseRecord, Report, Seal } from "./schemas.js";
 
 // Rules that tie the parts of the record together: the timeline (seal
 // before any snapshot, interventions owned up to), and findings that must
 // agree with the state of the promise they name. Each one closes a way in
-// which an honest-looking acta could still reach a softer verdict.
+// which an honest-looking report could still reach a softer verdict.
 
-export type CoherenciaInput = {
+export type CoherenceInput = {
   readonly seal: Seal;
-  readonly acta: Acta;
-  readonly fichas: ReadonlyArray<FichaEvaluada>;
+  readonly report: Report;
+  readonly sheets: ReadonlyArray<EvaluatedSheet>;
   readonly snapshots: ReadonlyArray<SnapshotInfo>;
 };
 
-type Out = { problemas: Problem[]; avisos: string[] };
+type Out = { problems: Problem[]; notices: string[] };
 
 const firstSeal = (seal: Seal): string => seal.history[0]?.sealed_at ?? seal.sealed_at;
 
-function timeline(input: CoherenciaInput, out: Out): void {
+function timeline(input: CoherenceInput, out: Out): void {
   const sealedAt = Date.parse(firstSeal(input.seal));
   for (const snap of input.snapshots) {
     if (Date.parse(snap.taken_at) < sealedAt) {
-      out.problemas.push({
-        donde: `snapshots/${snap.tag}.json`,
-        mensaje: `se tomó antes del primer sello (${firstSeal(input.seal)}): sin sello previo no hay ceguera que acreditar; repite el ensayo sellando antes`,
+      out.problems.push({
+        where: `snapshots/${snap.tag}.json`,
+        message: `taken before the first seal (${firstSeal(input.seal)}): without a prior seal blindness cannot be shown; redo the rehearsal and seal first`,
       });
     }
   }
   const rescued = input.snapshots.filter((s) => s.after_intervention).map((s) => s.tag);
   const owned =
-    input.acta.hallazgos.some((h) => h.tras_intervencion) ||
-    input.fichas.some((f) => f.resultados.some((r) => r.acta.estado === "tras_intervencion"));
+    input.report.findings.some((h) => h.after_intervention) ||
+    input.sheets.some((s) => s.outcomes.some((r) => r.record.state === "after_intervention"));
   if (rescued.length > 0 && !owned) {
-    out.problemas.push({
-      donde: "acta.json",
-      mensaje: `${rescued.join(", ")} se tomó TRAS_INTERVENCION, pero ninguna promesa ni hallazgo está marcado tras_intervencion`,
+    out.problems.push({
+      where: "report.json",
+      message: `${rescued.join(", ")} was taken AFTER_INTERVENTION, but no promise or finding is marked after_intervention`,
     });
   }
   readers(input, out);
   for (const entry of input.seal.history) {
     const when =
-      entry.snapshots_previos.length > 0
-        ? `con ${entry.snapshots_previos.join(", ")} ya tomados`
-        : "antes del primer snapshot";
-    const what = entry.cambios.length > 0 ? `: ${entry.cambios.join("; ")}` : "";
-    out.avisos.push(`se volvió a sellar ${when}${what}`);
+      entry.prior_snapshots.length > 0
+        ? `with ${entry.prior_snapshots.join(", ")} already taken`
+        : "before the first snapshot";
+    const what = entry.changes.length > 0 ? `: ${entry.changes.join("; ")}` : "";
+    out.notices.push(`re-sealed ${when}${what}`);
   }
 }
 
-function evidenciasDe(input: CoherenciaInput): Evidencia[] {
+function evidenceOf(input: CoherenceInput): Evidence[] {
   return [
-    ...input.fichas.flatMap((f) =>
-      f.resultados.flatMap((r) => (r.acta.estado === "no_ensayada" ? [] : r.acta.evidencias)),
+    ...input.sheets.flatMap((s) =>
+      s.outcomes.flatMap((r) => (r.record.state === "untested" ? [] : r.record.evidence)),
     ),
-    ...input.acta.hallazgos.flatMap((h) => h.evidencias),
+    ...input.report.findings.flatMap((h) => h.evidence),
   ];
 }
 
 // Two snapshots read by different readers are not comparable: a changed
 // query can add or hide rows on its own. Only the snapshots the record cites
 // must agree; a change elsewhere is still shown.
-function readers(input: CoherenciaInput, out: Out): void {
+function readers(input: CoherenceInput, out: Out): void {
   const cited = new Set(
-    evidenciasDe(input).flatMap((e) =>
-      e.tipo === "snapshot" ? [e.tag] : e.tipo === "diff" ? [e.de, e.a] : [],
+    evidenceOf(input).flatMap((e) =>
+      e.type === "snapshot" ? [e.tag] : e.type === "diff" ? [e.from, e.to] : [],
     ),
   );
   const byReader = new Map<string, string[]>();
@@ -74,103 +74,103 @@ function readers(input: CoherenciaInput, out: Out): void {
   }
   if (byReader.size > 1) {
     const groups = [...byReader.values()].map((tags) => tags.join(", "));
-    out.problemas.push({
-      donde: "snapshots/",
-      mensaje: `el lector de estado cambió entre snapshots citados (${groups.join(" | ")}): los diffs entre lectores distintos no prueban nada; repite las lecturas con el mismo lector`,
+    out.problems.push({
+      where: "snapshots/",
+      message: `the state reader changed between cited snapshots (${groups.join(" | ")}): diffs across different readers prove nothing; repeat the reads with the same reader`,
     });
     return;
   }
   const all = new Set(input.snapshots.map((s) => JSON.stringify(s.reader_sha256)));
-  if (all.size > 1) out.avisos.push("el lector de estado cambió entre snapshots no citados");
+  if (all.size > 1) out.notices.push("the state reader changed between uncited snapshots");
 }
 
-/** The ficha whose unrehearsed promise an entry of no_ensayado repeats word for word. */
-export function gemelaNoEnsayada(
-  n: Acta["no_ensayado"][number],
-  fichas: ReadonlyArray<FichaEvaluada>,
-): FichaEvaluada | undefined {
-  return fichas.find(
-    (f) =>
-      (n.ficha === undefined || n.ficha === f.ficha.id) &&
-      f.resultados.some((r) => r.acta.estado === "no_ensayada" && r.promesa.texto === n.texto),
+/** The sheet whose untested promise an entry of `untested` repeats word for word. */
+export function untestedTwin(
+  entry: Report["untested"][number],
+  sheets: ReadonlyArray<EvaluatedSheet>,
+): EvaluatedSheet | undefined {
+  return sheets.find(
+    (s) =>
+      (entry.sheet === undefined || entry.sheet === s.sheet.id) &&
+      s.outcomes.some((r) => r.record.state === "untested" && r.promise.text === entry.text),
   );
 }
 
-// A promise left unrehearsed is already listed under «No ensayado».
-function duplicados(input: CoherenciaInput, out: Out): void {
-  for (const n of input.acta.no_ensayado) {
-    const twin = gemelaNoEnsayada(n, input.fichas);
+// A promise left unrehearsed is already listed in the "Untested" list.
+function duplicates(input: CoherenceInput, out: Out): void {
+  for (const entry of input.report.untested) {
+    const twin = untestedTwin(entry, input.sheets);
     if (twin !== undefined) {
-      out.avisos.push(
-        `«${n.texto}» está en no_ensayado y ya es una promesa no_ensayada de ${twin.ficha.id}: el acta la muestra una vez`,
+      out.notices.push(
+        `"${entry.text}" is in untested and already an untested promise of ${twin.sheet.id}: the report shows it once`,
       );
     }
   }
 }
 
-// The block a promise's state stands for: what failed, or what a rescue carried.
-function bloqueoDe(acta: PromesaActa): Bloqueo | null {
-  if (acta.estado === "fallida") return acta.bloqueo;
-  if (acta.estado !== "tras_intervencion") return null;
-  return acta.intervencion.tipo === "rescate" ? acta.intervencion.bloqueo_original : "entrega";
+// The blocker a promise's state stands for: what failed, or what a rescue carried.
+function blockerOf(record: PromiseRecord): Blocker | null {
+  if (record.state === "failed") return record.blocked_by;
+  if (record.state !== "after_intervention") return null;
+  return record.intervention.type === "rescue" ? record.intervention.blocked_by : "delivery";
 }
 
-function findings(input: CoherenciaInput, out: Out): void {
-  for (const hallazgo of input.acta.hallazgos) {
-    const evaluada = input.fichas.find((f) => f.ficha.id === hallazgo.ficha);
-    const resultado = evaluada?.resultados.find((r) => r.promesa.id === hallazgo.promesa);
-    if (hallazgo.gravedad !== "bloqueante" || resultado === undefined) continue;
-    const donde = `acta.json → hallazgos[${hallazgo.id}]`;
-    const bloqueo = bloqueoDe(resultado.acta);
-    if (bloqueo === null) {
-      out.problemas.push({
-        donde,
-        mensaje: `bloquea ${hallazgo.promesa}, pero esa promesa está «${resultado.acta.estado}»: un bloqueo exige fallida o tras_intervencion`,
+function findings(input: CoherenceInput, out: Out): void {
+  for (const finding of input.report.findings) {
+    const evaluated = input.sheets.find((s) => s.sheet.id === finding.sheet);
+    const outcome = evaluated?.outcomes.find((r) => r.promise.id === finding.promise);
+    if (finding.severity !== "blocker" || outcome === undefined) continue;
+    const where = `report.json → findings[${finding.id}]`;
+    const blocker = blockerOf(outcome.record);
+    if (blocker === null) {
+      out.problems.push({
+        where,
+        message: `blocks ${finding.promise}, but that promise is "${outcome.record.state}": a blocker requires failed or after_intervention`,
       });
-    } else if (hallazgo.area !== "entrega" && bloqueo !== hallazgo.area) {
-      out.problemas.push({
-        donde,
-        mensaje: `es un bloqueo de ${hallazgo.area}, pero ${hallazgo.promesa} figura como bloqueo de ${bloqueo}: iguala el área o corrige el estado`,
+    } else if (finding.area !== "delivery" && blocker !== finding.area) {
+      out.problems.push({
+        where,
+        message: `is a ${finding.area} blocker, but ${finding.promise} is recorded as a ${blocker} blocker: match the area or fix the state`,
       });
     }
   }
-  for (const f of input.fichas) {
-    const entrega = input.acta.hallazgos.filter(
-      (h) => h.ficha === f.ficha.id && h.area === "entrega",
+  for (const s of input.sheets) {
+    const delivery = input.report.findings.filter(
+      (h) => h.sheet === s.sheet.id && h.area === "delivery",
     );
-    if (entrega.length > 0 && f.calculo.veredicto === "entregar") {
-      out.problemas.push({
-        donde: `acta.json → fichas[${f.ficha.id}]`,
-        mensaje: `tiene hallazgos de entrega (${entrega.map((h) => h.id).join(", ")}): escribe la guía o configuración en condiciones_entrega`,
+    if (delivery.length > 0 && s.computed.verdict === "ship") {
+      out.problems.push({
+        where: `report.json → sheets[${s.sheet.id}]`,
+        message: `has delivery findings (${delivery.map((h) => h.id).join(", ")}): write the guidance or setup in delivery_conditions`,
       });
     }
   }
 }
 
-// A snapshot taken after an intervention holds the Regidor's changes, so it
+// A snapshot taken after an intervention holds the stage manager's changes, so it
 // cannot prove on its own that the customer achieved a verified promise.
-function rescuedEvidence(input: CoherenciaInput, out: Out): void {
+function rescuedEvidence(input: CoherenceInput, out: Out): void {
   const rescued = new Set(input.snapshots.filter((s) => s.after_intervention).map((s) => s.tag));
-  for (const f of input.fichas) {
-    for (const { acta } of f.resultados) {
-      if (acta.estado !== "verificada") continue;
-      for (const e of acta.evidencias) {
-        const tag = e.tipo === "snapshot" ? e.tag : e.tipo === "diff" ? e.a : null;
+  for (const s of input.sheets) {
+    for (const { record } of s.outcomes) {
+      if (record.state !== "verified") continue;
+      for (const e of record.evidence) {
+        const tag = e.type === "snapshot" ? e.tag : e.type === "diff" ? e.to : null;
         if (tag === null || !rescued.has(tag)) continue;
-        out.problemas.push({
-          donde: `acta.json → fichas[${f.ficha.id}].promesas[${acta.id}]`,
-          mensaje: `${tag} recoge la intervención del Regidor y no prueba lo que hizo el cliente: cita un diff que empiece en ${tag} o marca la promesa tras_intervencion`,
+        out.problems.push({
+          where: `report.json → sheets[${s.sheet.id}].promises[${record.id}]`,
+          message: `${tag} includes the stage manager's intervention and does not prove what the customer did: cite a diff that starts at ${tag} or mark the promise after_intervention`,
         });
       }
     }
   }
 }
 
-export function coherencia(input: CoherenciaInput): Out {
-  const out: Out = { problemas: [], avisos: [] };
+export function coherence(input: CoherenceInput): Out {
+  const out: Out = { problems: [], notices: [] };
   timeline(input, out);
   findings(input, out);
   rescuedEvidence(input, out);
-  duplicados(input, out);
+  duplicates(input, out);
   return out;
 }

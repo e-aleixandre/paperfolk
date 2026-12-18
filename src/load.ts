@@ -1,24 +1,24 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { FichaArchivo } from "./core/check.js";
+import type { SheetFile } from "./core/check.js";
 import { formatProblem, type Problem, parseWith } from "./core/issues.js";
-import { type Ensayo, EnsayoSchema, FichaSchema, type Manifest } from "./core/schemas.js";
+import { type Manifest, type Rehearsal, RehearsalSchema, SheetSchema } from "./core/schemas.js";
 import { assertPlainDir, readInside, sha256, UsageError } from "./fsx.js";
 
-// Loading of a rehearsal folder: every problem in ensayo.yaml and in every
-// ficha is collected before failing, so one run of `seal` lists them all.
+// Loading of a rehearsal folder: every problem in rehearsal.yaml and in every
+// sheet is collected before failing, so one run of `seal` lists them all.
 
-export const OPTIONAL_SEALED = ["apuestas.md", "brazo-a.md"] as const;
+export const OPTIONAL_SEALED = ["bets.md", "arm-a.md"] as const;
 
-type Loaded<T> = { value: T | null; problemas: Problem[] };
+type Loaded<T> = { value: T | null; problems: Problem[] };
 
 function parseText(text: string, file: string, kind: "yaml" | "json"): Loaded<unknown> {
   try {
-    return { value: kind === "yaml" ? parseYaml(text) : JSON.parse(text), problemas: [] };
+    return { value: kind === "yaml" ? parseYaml(text) : JSON.parse(text), problems: [] };
   } catch (error) {
     const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
-    return { value: null, problemas: [{ donde: file, mensaje: `no se puede leer: ${reason}` }] };
+    return { value: null, problems: [{ where: file, message: `cannot read: ${reason}` }] };
   }
 }
 
@@ -26,89 +26,89 @@ export async function loadJson(root: string, rel: string): Promise<unknown> {
   const raw = await readInside(root, rel);
   if (raw === null) return null;
   const parsed = parseText(raw.toString("utf8"), rel, "json");
-  if (parsed.problemas.length > 0) throw new UsageError(parsed.problemas.map(formatProblem));
+  if (parsed.problems.length > 0) throw new UsageError(parsed.problems.map(formatProblem));
   return parsed.value;
 }
 
-async function loadEnsayoFile(root: string): Promise<Loaded<Ensayo>> {
-  const raw = await readInside(root, "ensayo.yaml");
+async function loadRehearsalFile(root: string): Promise<Loaded<Rehearsal>> {
+  const raw = await readInside(root, "rehearsal.yaml");
   if (raw === null) {
     return {
       value: null,
-      problemas: [
-        { donde: "ensayo.yaml", mensaje: "no existe: crea la carpeta con paperfolk init" },
+      problems: [
+        { where: "rehearsal.yaml", message: "missing: create the folder with paperfolk init" },
       ],
     };
   }
-  const text = parseText(raw.toString("utf8"), "ensayo.yaml", "yaml");
-  if (text.problemas.length > 0) return { value: null, problemas: text.problemas };
-  const parsed = parseWith(EnsayoSchema, text.value, "ensayo.yaml");
+  const text = parseText(raw.toString("utf8"), "rehearsal.yaml", "yaml");
+  if (text.problems.length > 0) return { value: null, problems: text.problems };
+  const parsed = parseWith(RehearsalSchema, text.value, "rehearsal.yaml");
   return parsed.ok
-    ? { value: parsed.value, problemas: [] }
-    : { value: null, problemas: [...parsed.problemas] };
+    ? { value: parsed.value, problems: [] }
+    : { value: null, problems: [...parsed.problems] };
 }
 
-export async function fichaFiles(root: string): Promise<string[]> {
-  if (!(await assertPlainDir(join(root, "fichas"), "fichas/"))) return [];
-  const names = await readdir(join(root, "fichas"));
+export async function sheetFiles(root: string): Promise<string[]> {
+  if (!(await assertPlainDir(join(root, "sheets"), "sheets/"))) return [];
+  const names = await readdir(join(root, "sheets"));
   return names
     .filter((name) => /^[^.].*\.ya?ml$/i.test(name))
     .sort()
-    .map((name) => `fichas/${name}`);
+    .map((name) => `sheets/${name}`);
 }
 
-async function loadFichaFiles(root: string): Promise<Loaded<FichaArchivo[]>> {
-  const files = await fichaFiles(root);
+async function loadSheetFiles(root: string): Promise<Loaded<SheetFile[]>> {
+  const files = await sheetFiles(root);
   if (files.length === 0) {
     return {
       value: null,
-      problemas: [{ donde: "fichas/", mensaje: "no hay ninguna ficha .yaml" }],
+      problems: [{ where: "sheets/", message: "no sheet .yaml file found" }],
     };
   }
-  const problemas: Problem[] = [];
-  const fichas: FichaArchivo[] = [];
-  for (const archivo of files) {
-    const raw = await readInside(root, archivo);
-    const text = parseText(raw?.toString("utf8") ?? "", archivo, "yaml");
-    const parsed = text.problemas.length > 0 ? null : parseWith(FichaSchema, text.value, archivo);
-    problemas.push(...text.problemas);
-    if (parsed !== null && !parsed.ok) problemas.push(...parsed.problemas);
+  const problems: Problem[] = [];
+  const sheets: SheetFile[] = [];
+  for (const file of files) {
+    const raw = await readInside(root, file);
+    const text = parseText(raw?.toString("utf8") ?? "", file, "yaml");
+    const parsed = text.problems.length > 0 ? null : parseWith(SheetSchema, text.value, file);
+    problems.push(...text.problems);
+    if (parsed !== null && !parsed.ok) problems.push(...parsed.problems);
     if (parsed?.ok) {
-      const twin = fichas.find((f) => f.ficha.id === parsed.value.id);
+      const twin = sheets.find((s) => s.sheet.id === parsed.value.id);
       if (twin !== undefined) {
-        problemas.push({
-          donde: archivo,
-          mensaje: `repite el id ${parsed.value.id} de ${twin.archivo}`,
+        problems.push({
+          where: file,
+          message: `repeats id ${parsed.value.id} from ${twin.file}`,
         });
       }
-      fichas.push({ archivo, ficha: parsed.value });
+      sheets.push({ file, sheet: parsed.value });
     }
   }
-  return { value: fichas, problemas };
+  return { value: sheets, problems };
 }
 
-export type Rehearsal = { ensayo: Ensayo; fichas: FichaArchivo[] };
+export type LoadedRehearsal = { rehearsal: Rehearsal; sheets: SheetFile[] };
 
-/** Loads and validates ensayo.yaml and every ficha, or fails listing every problem. */
-export async function loadRehearsal(root: string): Promise<Rehearsal> {
-  const ensayo = await loadEnsayoFile(root);
-  const fichas = await loadFichaFiles(root);
-  const problemas = [...ensayo.problemas, ...fichas.problemas];
-  if (ensayo.value === null || fichas.value === null || problemas.length > 0) {
-    throw new UsageError(problemas.map(formatProblem));
+/** Loads and validates rehearsal.yaml and every sheet, or fails listing every problem. */
+export async function loadRehearsal(root: string): Promise<LoadedRehearsal> {
+  const rehearsal = await loadRehearsalFile(root);
+  const sheets = await loadSheetFiles(root);
+  const problems = [...rehearsal.problems, ...sheets.problems];
+  if (rehearsal.value === null || sheets.value === null || problems.length > 0) {
+    throw new UsageError(problems.map(formatProblem));
   }
-  return { ensayo: ensayo.value, fichas: fichas.value };
+  return { rehearsal: rehearsal.value, sheets: sheets.value };
 }
 
-export async function loadEnsayo(root: string): Promise<Ensayo> {
-  const ensayo = await loadEnsayoFile(root);
-  if (ensayo.value === null) throw new UsageError(ensayo.problemas.map(formatProblem));
-  return ensayo.value;
+export async function loadRehearsalConfig(root: string): Promise<Rehearsal> {
+  const rehearsal = await loadRehearsalFile(root);
+  if (rehearsal.value === null) throw new UsageError(rehearsal.problems.map(formatProblem));
+  return rehearsal.value;
 }
 
 /** SHA-256 of every sealable file present now. */
 export async function currentManifest(root: string): Promise<Manifest> {
-  const names = ["ensayo.yaml", ...(await fichaFiles(root)), ...OPTIONAL_SEALED];
+  const names = ["rehearsal.yaml", ...(await sheetFiles(root)), ...OPTIONAL_SEALED];
   const out: Manifest = {};
   for (const name of names) {
     const raw = await readInside(root, name);

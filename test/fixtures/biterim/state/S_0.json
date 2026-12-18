@@ -1,0 +1,31 @@
+{
+  "captured_at": "2026-12-18T07:30:00Z",
+  "accounts": [
+    {
+      "id": "lookout-tavern",
+      "dishes": [],
+      "published": false
+    },
+    {
+      "id": "nomad-bistro",
+      "team": [
+        {
+          "id": "owner",
+          "role": "owner"
+        }
+      ],
+      "sold_out": []
+    },
+    {
+      "id": "grill-and-bar",
+      "dishes": [
+        {
+          "id": "ribeye",
+          "price": 6200
+        }
+      ],
+      "stock_counts": [],
+      "team": []
+    }
+  ]
+}

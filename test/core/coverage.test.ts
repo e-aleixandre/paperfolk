@@ -1,243 +1,257 @@
 import { describe, expect, it } from "vitest";
-import { cobertura, type Ensayado, huecos, porcentaje } from "../../src/core/coverage.js";
-import { renderMapa } from "../../src/core/mapa-html.js";
-import { type Mapa, MapaSchema } from "../../src/core/schemas.js";
-import { configurada, evaluada, falla, ok, rescate, sinEnsayar } from "./evaluadas.js";
+import { computeCoverage, gaps, percent, type RehearsalRun } from "../../src/core/coverage.js";
+import { renderCoverage } from "../../src/core/coverage-html.js";
+import { type ProductMap, ProductMapSchema } from "../../src/core/schemas.js";
+import { configured, evaluated, fails, rescue, untested, verified } from "./evaluated.js";
 
-const cap = (id: string, extra: Partial<Mapa["capacidades"][number]> = {}) => ({
+const cap = (id: string, extra: Partial<ProductMap["capabilities"][number]> = {}) => ({
   id,
-  dominio: id.startsWith("sala") ? "Sala" : "Carta <b>",
-  titulo: `Capacidad ${id}`,
-  critica: true,
-  ensayable: true,
+  domain: id.startsWith("floor") ? "Floor" : "Menu <b>",
+  title: `Capability ${id}`,
+  critical: true,
+  testable: true,
   ...extra,
 });
 
-const mapa: Mapa = {
+const map: ProductMap = {
   version: 1,
-  producto: "Winerim",
+  product: "Winerim",
   revision: "main@1",
-  capacidades: [
-    cap("carta.alta"),
-    cap("carta.precio", { critica: false }),
-    cap("carta.qr"),
-    cap("sala.agotar"),
-    cap("sala.avisos", { ensayable: false, motivo_no_ensayable: "sin WhatsApp" }),
-    cap("sala.reloj", { ensayable: false, motivo_no_ensayable: "sin reloj" }),
-    cap("sala.mesa"),
-    cap("sala.nueva", { critica: false }),
+  capabilities: [
+    cap("menu.create"),
+    cap("menu.price", { critical: false }),
+    cap("menu.qr"),
+    cap("floor.sell-out"),
+    cap("floor.notifications", { testable: false, untestable_reason: "no WhatsApp" }),
+    cap("floor.clock", { testable: false, untestable_reason: "no clock" }),
+    cap("floor.table"),
+    cap("floor.new", { critical: false }),
   ],
 };
 
-const fallo: Ensayado = {
-  nombre: "ensayos/lanzamiento",
+const failing: RehearsalRun = {
+  name: "rehearsals/launch",
   revision: "main@1",
-  acta: "ensayos/lanzamiento/acta.html",
-  avisos: ["web tiene 1 archivo con cambios sin commit"],
-  fichas: [
-    evaluada("F1", [
-      { id: "F1.alta", capacidad: "carta.alta", acta: falla("producto") },
-      { id: "F1.precio", capacidad: "carta.precio", acta: ok },
-      { id: "F1.libre", acta: ok },
-      { id: "F1.mesa", capacidad: "sala.mesa", acta: configurada },
-      { id: "F1.reloj", capacidad: "sala.reloj", acta: ok },
+  report: "rehearsals/launch/report.html",
+  notices: ["web has 1 file with uncommitted changes"],
+  sheets: [
+    evaluated("C1", [
+      { id: "C1.create", capability: "menu.create", record: fails("product") },
+      { id: "C1.price", capability: "menu.price", record: verified },
+      { id: "C1.unlinked", record: verified },
+      { id: "C1.table", capability: "floor.table", record: configured },
+      { id: "C1.clock", capability: "floor.clock", record: verified },
     ]),
   ],
 };
 
-const limpio: Ensayado = {
-  nombre: "ensayos/feature",
+const clean: RehearsalRun = {
+  name: "rehearsals/feature",
   revision: "main@2",
-  acta: null,
-  avisos: [],
-  fichas: [
-    evaluada("F1", [
-      { id: "F1.alta", capacidad: "carta.alta", acta: ok },
-      { id: "F1.precio", capacidad: "carta.precio", acta: sinEnsayar },
-      { id: "F1.qr", capacidad: "carta.qr", acta: ok },
-      { id: "F1.agotar", capacidad: "sala.agotar", acta: ok },
-      { id: "F1.agotar2", capacidad: "sala.agotar", acta: sinEnsayar },
-      { id: "F1.avisos", capacidad: "sala.avisos", acta: sinEnsayar },
+  report: null,
+  notices: [],
+  sheets: [
+    evaluated("C1", [
+      { id: "C1.create", capability: "menu.create", record: verified },
+      { id: "C1.price", capability: "menu.price", record: untested },
+      { id: "C1.qr", capability: "menu.qr", record: verified },
+      { id: "C1.sell-out", capability: "floor.sell-out", record: verified },
+      { id: "C1.sell-out-2", capability: "floor.sell-out", record: untested },
+      { id: "C1.notifications", capability: "floor.notifications", record: untested },
     ]),
   ],
 };
 
-describe("cobertura", () => {
-  const result = cobertura(mapa, [fallo, limpio]);
+describe("computeCoverage", () => {
+  const result = computeCoverage(map, [failing, clean]);
   if (!result.ok) throw new Error("fixture");
 
   it("separates coverage from success, and a failure is never approved", () => {
-    const estados = Object.fromEntries(result.capacidades.map((c) => [c.capacidad.id, c.estado]));
-    expect(estados).toEqual({
-      "carta.alta": "fallida",
-      "carta.precio": "parcial",
-      "carta.qr": "verificada",
-      "sala.agotar": "parcial",
-      "sala.avisos": "no_ensayable",
-      "sala.reloj": "verificada",
-      "sala.mesa": "tras_intervencion",
-      "sala.nueva": "sin_ensayar",
+    const states = Object.fromEntries(result.capabilities.map((c) => [c.capability.id, c.state]));
+    expect(states).toEqual({
+      "menu.create": "failed",
+      "menu.price": "partial",
+      "menu.qr": "verified",
+      "floor.sell-out": "partial",
+      "floor.notifications": "not_testable",
+      "floor.clock": "verified",
+      "floor.table": "after_intervention",
+      "floor.new": "untested",
     });
-    expect(result.resumen).toEqual({
+    expect(result.summary).toEqual({
       total: 8,
-      aplicables: 7,
-      cubiertas: 6,
-      porEstado: {
-        verificada: 2,
-        tras_intervencion: 1,
-        parcial: 2,
-        fallida: 1,
-        sin_ensayar: 1,
-        no_ensayable: 1,
+      applicable: 7,
+      covered: 6,
+      byState: {
+        verified: 2,
+        after_intervention: 1,
+        partial: 2,
+        failed: 1,
+        untested: 1,
+        not_testable: 1,
       },
     });
-    expect(porcentaje(result.resumen.cubiertas, result.resumen)).toBe(85);
-    expect(porcentaje(1, { ...result.resumen, aplicables: 0 })).toBe(0);
-    // Bad news rounds up: one failure in 101 is never «0 %».
-    expect(porcentaje(1, { ...result.resumen, aplicables: 101 }, true)).toBe(1);
-    expect(porcentaje(1, { ...result.resumen, aplicables: 101 })).toBe(0);
-    expect(porcentaje(5, { ...result.resumen, aplicables: 13 }, true)).toBe(38);
-    expect(porcentaje(0, result.resumen, true)).toBe(0);
+    expect(percent(result.summary.covered, result.summary)).toBe(85);
+    expect(percent(1, { ...result.summary, applicable: 0 })).toBe(0);
+    // Bad news rounds up: one failure in 101 is never "0 %".
+    expect(percent(1, { ...result.summary, applicable: 101 }, true)).toBe(1);
+    expect(percent(1, { ...result.summary, applicable: 101 })).toBe(0);
+    expect(percent(5, { ...result.summary, applicable: 13 }, true)).toBe(38);
+    expect(percent(0, result.summary, true)).toBe(0);
   });
 
   it("keeps conflicts, revisions and unlinked promises visible", () => {
-    expect(result.capacidades[0]?.conflicto).toBe(true);
-    expect(result.avisos).toEqual([
-      "ensayos/lanzamiento: web tiene 1 archivo con cambios sin commit",
-      "los ensayos no son de la misma revisión (main@1, main@2)",
-      "mapa.yaml es de main@1 y hay ensayos de otra revisión",
-      "carta.alta: unos ensayos la verifican y otros la ven fallar; cuenta fallida",
-      "sala.reloj figura como no ensayable y sí se ensayó: revisa mapa.yaml",
-      "1 promesa no enlaza con el mapa (sin capacidad:): no cuenta en la cobertura",
+    expect(result.capabilities[0]?.conflict).toBe(true);
+    expect(result.notices).toEqual([
+      "rehearsals/launch: web has 1 file with uncommitted changes",
+      "the rehearsals are not of the same revision (main@1, main@2)",
+      "map.yaml is for main@1 and some rehearsals are of another revision",
+      "menu.create: some rehearsals verify it and others see it fail; counted as failed",
+      "floor.clock is listed as not testable but was rehearsed: review map.yaml",
+      "1 promise is not linked to the map (no capability:): it does not count towards coverage",
     ]);
-    const two = cobertura({ version: 1, producto: "P", capacidades: mapa.capacidades }, [
+    const two = computeCoverage({ version: 1, product: "P", capabilities: map.capabilities }, [
       {
-        ...limpio,
-        fichas: [
-          evaluada("F1", [
-            { id: "a", acta: ok },
-            { id: "b", acta: ok },
+        ...clean,
+        sheets: [
+          evaluated("C1", [
+            { id: "a", record: verified },
+            { id: "b", record: verified },
           ]),
         ],
       },
     ]);
-    expect(two.ok && two.avisos).toEqual([
-      "2 promesas no enlazan con el mapa (sin capacidad:): no cuentan en la cobertura",
+    expect(two.ok && two.notices).toEqual([
+      "2 promises are not linked to the map (no capability:): they do not count towards coverage",
     ]);
   });
 
   it("lists open gaps critical first: never tried, then failed", () => {
-    expect(huecos(result.capacidades).map((c) => c.capacidad.id)).toEqual([
-      "carta.alta",
-      "sala.nueva",
+    expect(gaps(result.capabilities).map((c) => c.capability.id)).toEqual([
+      "menu.create",
+      "floor.new",
     ]);
-    const extra = cobertura({ ...mapa, capacidades: [cap("x", { critica: false }), cap("y")] }, [
-      { ...limpio, fichas: [evaluada("F1", [{ id: "a", capacidad: "x", acta: falla("oferta") }])] },
-    ]);
-    expect(extra.ok && huecos(extra.capacidades).map((c) => c.capacidad.id)).toEqual(["y", "x"]);
+    const extra = computeCoverage(
+      { ...map, capabilities: [cap("x", { critical: false }), cap("y")] },
+      [
+        {
+          ...clean,
+          sheets: [evaluated("C1", [{ id: "a", capability: "x", record: fails("offer") }])],
+        },
+      ],
+    );
+    expect(extra.ok && gaps(extra.capabilities).map((c) => c.capability.id)).toEqual(["y", "x"]);
   });
 });
 
-describe("cobertura · rescues", () => {
+describe("computeCoverage · rescues", () => {
   it("counts a rescue as a failure and a gap, as the verdict does", () => {
-    const rescued = cobertura({ version: 1, producto: "P", capacidades: [cap("a"), cap("b")] }, [
-      {
-        ...limpio,
-        fichas: [
-          evaluada("F1", [
-            { id: "x", capacidad: "a", acta: rescate },
-            { id: "y", capacidad: "b", acta: ok },
-          ]),
-          evaluada("F2", [{ id: "z", capacidad: "a", acta: ok }]),
-        ],
-      },
-    ]);
+    const rescued = computeCoverage(
+      { version: 1, product: "P", capabilities: [cap("a"), cap("b")] },
+      [
+        {
+          ...clean,
+          sheets: [
+            evaluated("C1", [
+              { id: "x", capability: "a", record: rescue },
+              { id: "y", capability: "b", record: verified },
+            ]),
+            evaluated("C2", [{ id: "z", capability: "a", record: verified }]),
+          ],
+        },
+      ],
+    );
     if (!rescued.ok) throw new Error("fixture");
-    expect(rescued.capacidades.map((c) => [c.estado, c.conflicto])).toEqual([
-      ["fallida", true],
-      ["verificada", false],
+    expect(rescued.capabilities.map((c) => [c.state, c.conflict])).toEqual([
+      ["failed", true],
+      ["verified", false],
     ]);
-    expect(huecos(rescued.capacidades).map((c) => c.capacidad.id)).toEqual(["a"]);
-    expect(renderMapa({ cobertura: rescued, version: "2" })).toContain(
-      "x · rescatada (cuenta como fallida)",
+    expect(gaps(rescued.capabilities).map((c) => c.capability.id)).toEqual(["a"]);
+    expect(renderCoverage({ coverage: rescued, version: "2" })).toContain(
+      "x · rescued (counts as failed)",
     );
   });
 
   it("refuses a promise that cites a capability missing from the map", () => {
-    const bad = cobertura(mapa, [
-      { ...limpio, fichas: [evaluada("F2", [{ id: "F2.x", capacidad: "nope", acta: ok }])] },
+    const bad = computeCoverage(map, [
+      {
+        ...clean,
+        sheets: [evaluated("C2", [{ id: "C2.x", capability: "nope", record: verified }])],
+      },
     ]);
     expect(bad).toEqual({
       ok: false,
-      problemas: [
+      problems: [
         {
-          donde: "ensayos/feature → F2 → F2.x",
-          mensaje: "cita la capacidad «nope», que no existe en mapa.yaml",
+          where: "rehearsals/feature → C2 → C2.x",
+          message: 'cites capability "nope", which does not exist in map.yaml',
         },
       ],
     });
   });
 });
 
-describe("renderMapa", () => {
-  const result = cobertura(mapa, [fallo, limpio]);
+describe("renderCoverage", () => {
+  const result = computeCoverage(map, [failing, clean]);
   if (!result.ok) throw new Error("fixture");
-  const page = renderMapa({ cobertura: result, version: "2.0.0" });
+  const page = renderCoverage({ coverage: result, version: "2.0.0" });
 
   it("is self-contained, escaped and states both numbers", () => {
     expect(page).not.toMatch(/<script|https?:\/\/|<link|@import/);
-    expect(page).toContain("Carta &lt;b&gt;");
-    expect(page).toContain("Cubierto el 85 % del producto; verificado el 28 %");
-    expect(page).toContain("6 de 7 capacidades ensayables intentadas · 1 fallida (14 %)");
-    expect(page).toContain('<span class="e-verificada" style="flex-grow:2"></span>');
-    expect(page).toContain("Huecos pendientes · 2");
-    expect(page).toContain("CONFLICTO");
-    expect(page).toContain("sin WhatsApp");
-    expect(page).toContain("Ningún ensayo la ha tocado todavía.");
-    expect(page).toContain('<a href="ensayos/lanzamiento/acta.html">ensayos/lanzamiento</a>');
-    expect(page).toContain("(ensayos/feature · F1)");
+    expect(page).toContain("Menu &lt;b&gt;");
+    expect(page).toContain("85 % of the product covered; 28 % verified");
+    expect(page).toContain("6 of 7 testable capabilities attempted · 1 failed (14 %)");
+    expect(page).toContain('<span class="s-verified" style="flex-grow:2"></span>');
+    expect(page).toContain("Open gaps · 2");
+    expect(page).toContain("CONFLICT");
+    expect(page).toContain("no WhatsApp");
+    expect(page).toContain("No rehearsal has touched it yet.");
+    expect(page).toContain('<a href="rehearsals/launch/report.html">rehearsals/launch</a>');
+    expect(page).toContain("(rehearsals/feature · C1)");
     expect(page).toContain("main@1</dd>");
-    expect(page).toContain("de 2 actas íntegras");
+    expect(page).toContain("2 intact reports");
   });
 
   it("covers the empty cases", () => {
-    const solo = cobertura({ version: 1, producto: "P", capacidades: [cap("a")] }, [
-      { ...limpio, fichas: [evaluada("F1", [{ id: "a", capacidad: "a", acta: ok }])] },
+    const solo = computeCoverage({ version: 1, product: "P", capabilities: [cap("a")] }, [
+      { ...clean, sheets: [evaluated("C1", [{ id: "a", capability: "a", record: verified }])] },
     ]);
     if (!solo.ok) throw new Error("fixture");
-    const clean = renderMapa({ cobertura: solo, version: "2" });
-    expect(clean).toContain("No queda ninguna capacidad ensayable sin intentar ni fallida.");
-    expect(clean).not.toContain("<strong>Avisos</strong>");
-    expect(clean).toContain("de 1 acta íntegra");
-    expect(clean).toContain("main@2</dd>");
-    const none = cobertura(
+    const cleanPage = renderCoverage({ coverage: solo, version: "2" });
+    expect(cleanPage).toContain(
+      "Every testable capability has been attempted and none has failed.",
+    );
+    expect(cleanPage).not.toContain("<strong>Notices</strong>");
+    expect(cleanPage).toContain("1 intact report");
+    expect(cleanPage).toContain("main@2</dd>");
+    const none = computeCoverage(
       {
         version: 1,
-        producto: "P",
-        capacidades: [cap("a", { ensayable: false, motivo_no_ensayable: "x" })],
+        product: "P",
+        capabilities: [cap("a", { testable: false, untestable_reason: "x" })],
       },
       [],
     );
     if (!none.ok) throw new Error("fixture");
-    expect(renderMapa({ cobertura: none, version: "2" })).toContain(
-      "Ninguna capacidad del mapa se puede ensayar en este entorno",
+    expect(renderCoverage({ coverage: none, version: "2" })).toContain(
+      "No capability in the map can be rehearsed in this environment",
     );
   });
 });
 
-describe("MapaSchema", () => {
+describe("ProductMapSchema", () => {
   it("needs a reason for what cannot be rehearsed, and unique ids", () => {
-    const parse = (capacidades: unknown[]) =>
-      MapaSchema.safeParse({ version: 1, producto: "P", capacidades }).error?.issues.map(
+    const parse = (capabilities: unknown[]) =>
+      ProductMapSchema.safeParse({ version: 1, product: "P", capabilities }).error?.issues.map(
         (i) => i.message,
       );
     expect(parse([cap("a")])).toBe(undefined);
-    expect(parse([cap("a", { ensayable: false })])).toEqual([
-      "una capacidad no ensayable tiene que decir por qué (motivo_no_ensayable)",
+    expect(parse([cap("a", { testable: false })])).toEqual([
+      "an untestable capability must say why (untestable_reason)",
     ]);
-    expect(parse([cap("a", { motivo_no_ensayable: "x" })])).toEqual([
-      "motivo_no_ensayable solo vale con ensayable: false",
+    expect(parse([cap("a", { untestable_reason: "x" })])).toEqual([
+      "untestable_reason only applies with testable: false",
     ]);
-    expect(parse([cap("a"), cap("a")])).toEqual(["capacidad repetida: a"]);
+    expect(parse([cap("a"), cap("a")])).toEqual(["duplicate capability: a"]);
   });
 });

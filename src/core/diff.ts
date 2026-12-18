@@ -4,23 +4,23 @@
 // matched by that id instead of by position, so reordering a collection is
 // not a change. Volatile fields (captured_at, updated_at…) are ignored at
 // any depth. With a label field, each id-matched item also gets a readable
-// path (wines[id=7] (Alcorta Crianza).soldout); `ruta` stays the exact one
+// path (wines[id=7] (Napa Cabernet).soldout); `path` stays the exact one
 // that evidence cites.
 
 type Base = {
-  readonly ruta: string;
-  readonly legible?: string;
+  readonly path: string;
+  readonly readable?: string;
   /** The added or removed item carries its own label, so its line needs nothing else. */
-  readonly etiquetado?: true;
+  readonly labeled?: true;
 };
-export type Cambio =
-  | (Base & { readonly tipo: "alta"; readonly despues: unknown })
-  | (Base & { readonly tipo: "baja"; readonly antes: unknown })
-  | (Base & { readonly tipo: "cambio"; readonly antes: unknown; readonly despues: unknown });
+export type Change =
+  | (Base & { readonly type: "added"; readonly after: unknown })
+  | (Base & { readonly type: "removed"; readonly before: unknown })
+  | (Base & { readonly type: "changed"; readonly before: unknown; readonly after: unknown });
 
-type Registro = Readonly<Record<string, unknown>>;
+type PlainRecord = Readonly<Record<string, unknown>>;
 
-const isRecord = (value: unknown): value is Registro =>
+const isRecord = (value: unknown): value is PlainRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -68,16 +68,17 @@ function sortIds(ids: Iterable<string>): string[] {
 type Walk = {
   readonly ignore: ReadonlySet<string>;
   readonly label: string | undefined;
-  readonly out: Cambio[];
+  readonly out: Change[];
 };
 
 // Where a value sits: the exact path, the readable one and whether the item
 // at that path is itself labelled.
-type At = { readonly ruta: string; readonly legible: string; readonly etiquetado?: true };
+type At = { readonly path: string; readonly readable: string; readonly labeled?: true };
 
 function located(at: At): Base {
-  const base = at.legible === at.ruta ? { ruta: at.ruta } : { ruta: at.ruta, legible: at.legible };
-  return at.etiquetado === true ? { ...base, etiquetado: true } : base;
+  const base =
+    at.readable === at.path ? { path: at.path } : { path: at.path, readable: at.readable };
+  return at.labeled === true ? { ...base, labeled: true } : base;
 }
 
 function labelOf(item: unknown, field: string | undefined): string | null {
@@ -99,11 +100,11 @@ function diffEntries(
   for (const key of keys) {
     const path = at(key);
     if (!before.has(key)) {
-      const despues = canonical(after.get(key), walk.ignore);
-      walk.out.push({ tipo: "alta", ...located(path), despues });
+      const added = canonical(after.get(key), walk.ignore);
+      walk.out.push({ type: "added", ...located(path), after: added });
     } else if (!after.has(key)) {
-      const antes = canonical(before.get(key), walk.ignore);
-      walk.out.push({ tipo: "baja", ...located(path), antes });
+      const removed = canonical(before.get(key), walk.ignore);
+      walk.out.push({ type: "removed", ...located(path), before: removed });
     } else {
       visit(path, before.get(key), after.get(key), walk);
     }
@@ -122,10 +123,10 @@ function visitArrays(
     const ids = sortIds([...ia.keys(), ...ib.keys()]);
     const at = (id: string): At => {
       const label = labelOf(ib.get(id) ?? ia.get(id), walk.label);
-      const ruta = `${path.ruta}[id=${id}]`;
-      const legible = `${path.legible}[id=${id}]`;
-      if (label === null) return { ruta, legible };
-      return { ruta, legible: `${legible} (${label})`, etiquetado: true };
+      const exact = `${path.path}[id=${id}]`;
+      const readable = `${path.readable}[id=${id}]`;
+      if (label === null) return { path: exact, readable };
+      return { path: exact, readable: `${readable} (${label})`, labeled: true };
     };
     diffEntries(at, ids, ia, ib, walk);
     return;
@@ -135,8 +136,8 @@ function visitArrays(
   const asMap = (items: ReadonlyArray<unknown>) =>
     new Map(items.map((item, index) => [String(index), item]));
   const at = (index: string): At => ({
-    ruta: `${path.ruta}[${index}]`,
-    legible: `${path.legible}[${index}]`,
+    path: `${path.path}[${index}]`,
+    readable: `${path.readable}[${index}]`,
   });
   diffEntries(at, indexes, asMap(before), asMap(after), walk);
 }
@@ -146,10 +147,10 @@ function visit(path: At, before: unknown, after: unknown, walk: Walk): void {
     const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
       .filter((key) => !walk.ignore.has(key))
       .sort(compareText);
-    const toMap = (record: Registro) => new Map(Object.entries(record));
+    const toMap = (record: PlainRecord) => new Map(Object.entries(record));
     const at = (key: string): At => ({
-      ruta: join(path.ruta, key),
-      legible: join(path.legible, key),
+      path: join(path.path, key),
+      readable: join(path.readable, key),
     });
     diffEntries(at, keys, toMap(before), toMap(after), walk);
     return;
@@ -161,8 +162,8 @@ function visit(path: At, before: unknown, after: unknown, walk: Walk): void {
   const a = canonical(before, walk.ignore);
   const b = canonical(after, walk.ignore);
   if (JSON.stringify(a) !== JSON.stringify(b)) {
-    const root = path.ruta === "" ? { ruta: "(raíz)", legible: "(raíz)" } : path;
-    walk.out.push({ tipo: "cambio", ...located(root), antes: a, despues: b });
+    const root = path.path === "" ? { path: "(root)", readable: "(root)" } : path;
+    walk.out.push({ type: "changed", ...located(root), before: a, after: b });
   }
 }
 
@@ -171,14 +172,14 @@ export function diffJson(
   after: unknown,
   ignore: ReadonlyArray<string>,
   label?: string,
-): Cambio[] {
+): Change[] {
   const walk: Walk = { ignore: new Set(ignore), label, out: [] };
-  visit({ ruta: "", legible: "" }, before, after, walk);
+  visit({ path: "", readable: "" }, before, after, walk);
   return walk.out;
 }
 
 /** Text snapshots: lines only in one side, in their order, as a multiset. */
-export function diffLines(before: string, after: string): Cambio[] {
+export function diffLines(before: string, after: string): Change[] {
   const count = (lines: ReadonlyArray<string>) => {
     const out = new Map<string, number>();
     for (const line of lines) out.set(line, (out.get(line) ?? 0) + 1);
@@ -188,16 +189,16 @@ export function diffLines(before: string, after: string): Cambio[] {
   const b = after.split("\n");
   const inAfter = count(b);
   const inBefore = count(a);
-  const out: Cambio[] = [];
+  const out: Change[] = [];
   a.forEach((line, index) => {
     const rest = inAfter.get(line) ?? 0;
     if (rest > 0) inAfter.set(line, rest - 1);
-    else out.push({ tipo: "baja", ruta: `línea ${index + 1}`, antes: line });
+    else out.push({ type: "removed", path: `line ${index + 1}`, before: line });
   });
   b.forEach((line, index) => {
     const rest = inBefore.get(line) ?? 0;
     if (rest > 0) inBefore.set(line, rest - 1);
-    else out.push({ tipo: "alta", ruta: `línea ${index + 1}`, despues: line });
+    else out.push({ type: "added", path: `line ${index + 1}`, after: line });
   });
   return out;
 }
@@ -208,45 +209,45 @@ export function diffSnapshots(
   after: unknown,
   ignore: ReadonlyArray<string>,
   label?: string,
-): Cambio[] {
+): Change[] {
   if (typeof before === "string" && typeof after === "string") return diffLines(before, after);
   return diffJson(before, after, ignore, label);
 }
 
 const show = (value: unknown): string => JSON.stringify(value) ?? "undefined";
 
-export function resumenCambios(cambios: ReadonlyArray<Cambio>): string {
-  const n = (tipo: Cambio["tipo"]) => cambios.filter((c) => c.tipo === tipo).length;
-  return `${n("alta")} altas · ${n("baja")} bajas · ${n("cambio")} cambios`;
+export function summarizeChanges(changes: ReadonlyArray<Change>): string {
+  const n = (type: Change["type"]) => changes.filter((c) => c.type === type).length;
+  return `${n("added")} added · ${n("removed")} removed · ${n("changed")} changed`;
 }
 
 // A whole record or list added or removed is one short line; its content is
 // in the .json diff next to the .txt.
-function shown(value: unknown, readable: boolean): string {
-  if (Array.isArray(value)) return ` = [${value.length} elementos]`;
-  if (isRecord(value)) return readable ? "" : ` = {${Object.keys(value).length} campos}`;
+function shown(value: unknown, labeled: boolean): string {
+  if (Array.isArray(value)) return ` = [${value.length} items]`;
+  if (isRecord(value)) return labeled ? "" : ` = {${Object.keys(value).length} fields}`;
   return ` = ${show(value)}`;
 }
 
-export function diffAsText(de: string, a: string, cambios: ReadonlyArray<Cambio>): string {
+export function diffAsText(from: string, to: string, changes: ReadonlyArray<Change>): string {
   const lines = [
-    `Paperfolk · diff ${de} → ${a}`,
-    resumenCambios(cambios),
-    `Detalle completo: diff-${de}-${a}.json`,
+    `Paperfolk · diff ${from} → ${to}`,
+    summarizeChanges(changes),
+    `Full detail: diff-${from}-${to}.json`,
     "",
   ];
-  for (const cambio of cambios) {
-    const ruta = cambio.legible ?? cambio.ruta;
-    const readable = cambio.etiquetado === true;
-    if (cambio.tipo === "alta") lines.push(`+ ${ruta}${shown(cambio.despues, readable)}`);
-    else if (cambio.tipo === "baja") lines.push(`- ${ruta}${shown(cambio.antes, readable)}`);
-    else lines.push(`~ ${ruta}: ${show(cambio.antes)} → ${show(cambio.despues)}`);
+  for (const change of changes) {
+    const path = change.readable ?? change.path;
+    const labeled = change.labeled === true;
+    if (change.type === "added") lines.push(`+ ${path}${shown(change.after, labeled)}`);
+    else if (change.type === "removed") lines.push(`- ${path}${shown(change.before, labeled)}`);
+    else lines.push(`~ ${path}: ${show(change.before)} → ${show(change.after)}`);
   }
-  if (cambios.length === 0) lines.push("Sin cambios.");
+  if (changes.length === 0) lines.push("No changes.");
   return `${lines.join("\n")}\n`;
 }
 
 /** Whether a change path is `prefix` itself or lies below it. */
-export function underPath(ruta: string, prefix: string): boolean {
-  return ruta === prefix || ruta.startsWith(`${prefix}.`) || ruta.startsWith(`${prefix}[`);
+export function underPath(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`);
 }

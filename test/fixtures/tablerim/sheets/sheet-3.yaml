@@ -1,0 +1,31 @@
+version: 1
+id: C3
+customer: Harbor Tavern
+profile: Preloaded · diner on mobile
+starting_point: Menu, floor plan and 6 reservations created through the official API; public page has no phone number.
+roles:
+  - role: diner
+    device: mobile
+    viewport: 390x844
+  - role: owner
+    device: desktop
+promises:
+  - id: C3.group-9
+    text: A group of 9 or more can request a table from the public page.
+    critical: true
+  - id: C3.allergies
+    text: The diner declares allergies with consent and can withdraw them.
+    critical: true
+  - id: C3.gdpr
+    text: Erasing a customer leaves no personal data behind.
+    critical: true
+  - id: C3.notifications
+    text: The diner gets a confirmation and a reminder by WhatsApp, SMS or email.
+    critical: false
+    depends_on: messaging channel configured
+day_1:
+  - "Book for 2 on Friday, flagging a shellfish allergy."
+  - "Try to book for 10 people on Saturday."
+day_2:
+  - "Move your booking to Saturday and withdraw your allergies."
+  - "Ask the restaurant to erase your data."

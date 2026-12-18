@@ -1,120 +1,120 @@
 import { describe, expect, it } from "vitest";
-import { checkActa, type FichaEvaluada } from "../../src/core/check.js";
-import { gemelaNoEnsayada } from "../../src/core/coherence.js";
+import { checkReport, type EvaluatedSheet } from "../../src/core/check.js";
+import { untestedTwin } from "../../src/core/coherence.js";
 import {
-  acta,
-  captura,
-  ficha,
   input,
   manifest,
   probe,
   problemsOf,
+  report,
+  screenshot,
   seal,
+  sheet,
   snap,
   snapshots,
 } from "./base.js";
 
-describe("checkActa · findings agree with promises", () => {
-  const blocked = (gravedad: string, estado: Record<string, unknown>, area = "producto") =>
-    acta(
+describe("checkReport · findings agree with promises", () => {
+  const blocked = (severity: string, state: Record<string, unknown>, area = "product") =>
+    report(
       {
-        hallazgos: [
+        findings: [
           {
             id: "H1",
-            titulo: "x",
-            ficha: "F1",
-            promesa: "F1.a",
+            title: "x",
+            sheet: "C1",
+            promise: "C1.a",
             area,
-            gravedad,
-            evidencias: [captura],
+            severity,
+            evidence: [screenshot],
           },
         ],
       },
       {
-        promesas: [
-          { id: "F1.a", ...estado },
-          { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+        promises: [
+          { id: "C1.a", ...state },
+          { id: "C1.b", state: "untested", reason: "x" },
         ],
       },
     );
 
-  it("does not let a blocking finding sit on a verified or unrehearsed promise", () => {
+  it("does not let a blocking finding sit on a verified or untested promise", () => {
     const verified = problemsOf(
-      input({ acta: blocked("bloqueante", { estado: "verificada", evidencias: [captura] }) }),
+      input({ report: blocked("blocker", { state: "verified", evidence: [screenshot] }) }),
     );
     expect(verified).toEqual([
-      "acta.json → hallazgos[H1]: bloquea F1.a, pero esa promesa está «verificada»: un bloqueo exige fallida o tras_intervencion",
+      'report.json → findings[H1]: blocks C1.a, but that promise is "verified": a blocker requires failed or after_intervention',
     ]);
     const gap = problemsOf(
-      input({ acta: blocked("bloqueante", { estado: "no_ensayada", motivo: "x" }) }),
+      input({ report: blocked("blocker", { state: "untested", reason: "x" }) }),
     );
-    expect(gap[0]).toContain("esa promesa está «no_ensayada»");
-    const failed = checkActa(
+    expect(gap[0]).toContain('that promise is "untested"');
+    const failed = checkReport(
       input({
-        acta: blocked("bloqueante", {
-          estado: "fallida",
-          bloqueo: "producto",
-          evidencias: [captura],
+        report: blocked("blocker", {
+          state: "failed",
+          blocked_by: "product",
+          evidence: [screenshot],
         }),
       }),
     );
     expect(failed.ok && failed.exit).toBe(1);
     expect(
       problemsOf(
-        input({ acta: blocked("friccion", { estado: "verificada", evidencias: [captura] }) }),
+        input({ report: blocked("friction", { state: "verified", evidence: [screenshot] }) }),
       ),
     ).toEqual([]);
   });
 
   it("requires a blocking finding to name the promise it blocks", () => {
-    const value = acta({
-      hallazgos: [
+    const value = report({
+      findings: [
         {
           id: "H1",
-          titulo: "x",
-          ficha: "F1",
-          area: "producto",
-          gravedad: "bloqueante",
-          evidencias: [captura],
+          title: "x",
+          sheet: "C1",
+          area: "product",
+          severity: "blocker",
+          evidence: [screenshot],
         },
       ],
     });
-    expect(problemsOf(input({ acta: value }))[0]).toBe(
-      "acta.json → hallazgos[0].promesa: un hallazgo bloqueante tiene que decir qué promesa bloquea",
+    expect(problemsOf(input({ report: value }))[0]).toBe(
+      "report.json → findings[0].promise: a blocker finding must say which promise it blocks",
     );
   });
 
-  it("does not deliver plainly a customer with delivery findings", () => {
+  it("does not plainly ship a customer with delivery findings", () => {
     const finding = {
       id: "H1",
-      titulo: "Falta guía",
-      ficha: "F1",
-      area: "entrega",
-      gravedad: "friccion",
-      evidencias: [captura],
+      title: "Missing guide",
+      sheet: "C1",
+      area: "delivery",
+      severity: "friction",
+      evidence: [screenshot],
     };
-    expect(problemsOf(input({ acta: acta({ hallazgos: [finding] }) }))).toEqual([
-      "acta.json → fichas[F1]: tiene hallazgos de entrega (H1): escribe la guía o configuración en condiciones_entrega",
+    expect(problemsOf(input({ report: report({ findings: [finding] }) }))).toEqual([
+      "report.json → sheets[C1]: has delivery findings (H1): write the guidance or setup in delivery_conditions",
     ]);
-    const helped = checkActa(
-      input({ acta: acta({ hallazgos: [finding] }, { condiciones_entrega: ["Guía"] }) }),
+    const helped = checkReport(
+      input({ report: report({ findings: [finding] }, { delivery_conditions: ["Guide"] }) }),
     );
-    expect(helped.ok && helped.fichas[0]?.calculo.veredicto).toBe("entregar_con_ayuda");
+    expect(helped.ok && helped.sheets[0]?.computed.verdict).toBe("ship_with_help");
   });
 });
 
-describe("checkActa · timeline of the rehearsal", () => {
+describe("checkReport · timeline of the rehearsal", () => {
   it("refuses snapshots taken before the first seal", () => {
     const early = [snap("S_0", {}, { taken_at: "2026-12-18T07:59:59.000Z" })];
     expect(problemsOf(input({ probe: { ...probe, snapshots: early } }))).toEqual([
-      "snapshots/S_0.json: se tomó antes del primer sello (2026-12-18T08:00:00.000Z): sin sello previo no hay ceguera que acreditar; repite el ensayo sellando antes",
+      "snapshots/S_0.json: taken before the first seal (2026-12-18T08:00:00.000Z): without a prior seal blindness cannot be shown; redo the rehearsal and seal first",
     ]);
     const history = [
       {
         sealed_at: "2026-12-18T07:00:00.000Z",
         files: manifest,
-        cambios: [],
-        snapshots_previos: [],
+        changes: [],
+        prior_snapshots: [],
       },
     ];
     expect(
@@ -122,40 +122,42 @@ describe("checkActa · timeline of the rehearsal", () => {
     ).toEqual([]);
   });
 
-  it("requires an intervention snapshot to be owned up to in the acta", () => {
+  it("requires an intervention snapshot to be owned up to in the report", () => {
     const rescued = [...snapshots, snap("S_1b", {}, { after_intervention: true })];
     expect(problemsOf(input({ probe: { ...probe, snapshots: rescued } }))).toEqual([
-      "acta.json: S_1b se tomó TRAS_INTERVENCION, pero ninguna promesa ni hallazgo está marcado tras_intervencion",
+      "report.json: S_1b was taken AFTER_INTERVENTION, but no promise or finding is marked after_intervention",
     ]);
     const finding = {
       id: "H1",
-      titulo: "x",
-      ficha: "F1",
-      area: "producto",
-      gravedad: "friccion",
-      tras_intervencion: true,
-      evidencias: [captura],
+      title: "x",
+      sheet: "C1",
+      area: "product",
+      severity: "friction",
+      after_intervention: true,
+      evidence: [screenshot],
     };
     expect(
       problemsOf(
-        input({ acta: acta({ hallazgos: [finding] }), probe: { ...probe, snapshots: rescued } }),
+        input({ report: report({ findings: [finding] }), probe: { ...probe, snapshots: rescued } }),
       ),
     ).toEqual([]);
-    const promesas = [
+    const promises = [
       {
-        id: "F1.a",
-        estado: "tras_intervencion",
-        intervencion: { tipo: "configuracion_entrega", descripcion: "Teléfono" },
-        evidencias: [captura],
+        id: "C1.a",
+        state: "after_intervention",
+        intervention: { type: "delivery_setup", description: "Phone" },
+        evidence: [screenshot],
       },
-      { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+      { id: "C1.b", state: "untested", reason: "x" },
     ];
     expect(
-      problemsOf(input({ acta: acta({}, { promesas }), probe: { ...probe, snapshots: rescued } })),
+      problemsOf(
+        input({ report: report({}, { promises }), probe: { ...probe, snapshots: rescued } }),
+      ),
     ).toEqual([]);
   });
 
-  it("warns, in the acta, about a changed reader and every re-seal", () => {
+  it("warns, in the report, about a changed reader and every re-seal", () => {
     const readers = [
       snap("S_0", {}, { reader_sha256: { "snapshot.sh": "a".repeat(64) } }),
       snap("S_1", {}),
@@ -164,23 +166,23 @@ describe("checkActa · timeline of the rehearsal", () => {
       {
         sealed_at: seal.sealed_at,
         files: manifest,
-        cambios: ["fichas/f1.yaml cambió después de sellar"],
-        snapshots_previos: ["S_0", "S_1"],
+        changes: ["sheets/c1.yaml changed after sealing"],
+        prior_snapshots: ["S_0", "S_1"],
       },
-      { sealed_at: seal.sealed_at, files: manifest, cambios: [], snapshots_previos: [] },
+      { sealed_at: seal.sealed_at, files: manifest, changes: [], prior_snapshots: [] },
     ];
-    const result = checkActa(
+    const result = checkReport(
       input({ seal: { ...seal, history }, probe: { ...probe, snapshots: readers } }),
     );
-    expect(result.ok && result.avisos).toEqual([
-      "el lector de estado cambió entre snapshots no citados",
-      "se volvió a sellar con S_0, S_1 ya tomados: fichas/f1.yaml cambió después de sellar",
-      "se volvió a sellar antes del primer snapshot",
+    expect(result.ok && result.notices).toEqual([
+      "the state reader changed between uncited snapshots",
+      "re-sealed with S_0, S_1 already taken: sheets/c1.yaml changed after sealing",
+      "re-sealed before the first snapshot",
     ]);
   });
 });
 
-describe("checkActa · comparable readers and single listings", () => {
+describe("checkReport · comparable readers and single listings", () => {
   it("refuses a record that cites snapshots read by different readers", () => {
     const other = { reader_sha256: { "snapshot.sh": "a".repeat(64) } };
     const snapshots = [
@@ -188,141 +190,145 @@ describe("checkActa · comparable readers and single listings", () => {
       snap("S_1", { n: 2 }, { taken_at: "2026-12-18T08:20:00.000Z" }),
       snap("S_2", { n: 3 }, { taken_at: "2026-12-18T08:30:00.000Z" }),
     ];
-    const hallazgos = [
+    const findings = [
       {
         id: "H1",
-        titulo: "x",
-        ficha: "F1",
-        area: "producto",
-        gravedad: "friccion",
-        evidencias: [{ tipo: "snapshot", tag: "S_2" }],
+        title: "x",
+        sheet: "C1",
+        area: "product",
+        severity: "friction",
+        evidence: [{ type: "snapshot", tag: "S_2" }],
       },
     ];
     const value = input({
-      acta: acta(
-        { hallazgos },
+      report: report(
+        { findings },
         {
-          promesas: [
+          promises: [
             {
-              id: "F1.a",
-              estado: "verificada",
-              evidencias: [{ tipo: "diff", de: "S_0", a: "S_1" }],
+              id: "C1.a",
+              state: "verified",
+              evidence: [{ type: "diff", from: "S_0", to: "S_1" }],
             },
-            { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+            { id: "C1.b", state: "untested", reason: "x" },
           ],
         },
       ),
       probe: { ...probe, snapshots, diffFile: () => true },
     });
     expect(problemsOf(value)).toEqual([
-      "snapshots/: el lector de estado cambió entre snapshots citados (S_0 | S_1, S_2): los diffs entre lectores distintos no prueban nada; repite las lecturas con el mismo lector",
+      "snapshots/: the state reader changed between cited snapshots (S_0 | S_1, S_2): diffs across different readers prove nothing; repeat the reads with the same reader",
     ]);
   });
 
-  it("warns when no_ensayado repeats an unrehearsed promise word for word", () => {
+  it("warns when untested repeats an untested promise word for word", () => {
     const value = input({
-      acta: acta({
-        no_ensayado: [
-          { texto: "Avisos", motivo: "sin canal" },
-          { texto: "Avisos", motivo: "sin canal", ficha: "F1" },
-          { texto: "Reserva un grupo", motivo: "x", ficha: "F1" },
+      report: report({
+        untested: [
+          { text: "Notifications", reason: "no channel" },
+          { text: "Notifications", reason: "no channel", sheet: "C1" },
+          { text: "Books a group", reason: "x", sheet: "C1" },
         ],
       }),
     });
-    const result = checkActa(value);
-    const aviso =
-      "«Avisos» está en no_ensayado y ya es una promesa no_ensayada de F1: el acta la muestra una vez";
-    expect(result.ok ? result.avisos : result.problemas).toEqual([aviso, aviso]);
+    const result = checkReport(value);
+    const notice =
+      '"Notifications" is in untested and already an untested promise of C1: the report shows it once';
+    expect(result.ok ? result.notices : result.problems).toEqual([notice, notice]);
     if (!result.ok) return;
-    const other = { ...result.fichas[0], ficha: { ...ficha, id: "F2" } } as FichaEvaluada;
-    expect(gemelaNoEnsayada({ texto: "Avisos", motivo: "x", ficha: "F1" }, [other])).toBe(
+    const other = { ...result.sheets[0], sheet: { ...sheet, id: "C2" } } as EvaluatedSheet;
+    expect(untestedTwin({ text: "Notifications", reason: "x", sheet: "C1" }, [other])).toBe(
       undefined,
     );
   });
 });
 
-describe("checkActa · blocks and interventions keep their meaning", () => {
-  const finding = (area: string, estado: Record<string, unknown>) => {
-    const hallazgos = [
+describe("checkReport · blocks and interventions keep their meaning", () => {
+  const finding = (area: string, state: Record<string, unknown>) => {
+    const findings = [
       {
         id: "H1",
-        titulo: "x",
-        ficha: "F1",
-        promesa: "F1.a",
+        title: "x",
+        sheet: "C1",
+        promise: "C1.a",
         area,
-        gravedad: "bloqueante",
-        evidencias: [captura],
+        severity: "blocker",
+        evidence: [screenshot],
       },
     ];
-    const promesas = [
-      { id: "F1.a", ...estado },
-      { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+    const promises = [
+      { id: "C1.a", ...state },
+      { id: "C1.b", state: "untested", reason: "x" },
     ];
-    return problemsOf(input({ acta: acta({ hallazgos }, { promesas }) }));
+    return problemsOf(input({ report: report({ findings }, { promises }) }));
   };
-  const fallida = (bloqueo: string) => ({ estado: "fallida", bloqueo, evidencias: [captura] });
-  const tras = (intervencion: Record<string, unknown>) => ({
-    estado: "tras_intervencion",
-    intervencion: { descripcion: "x", ...intervencion },
-    evidencias: [captura],
+  const failed = (blockedBy: string) => ({
+    state: "failed",
+    blocked_by: blockedBy,
+    evidence: [screenshot],
+  });
+  const withIntervention = (intervention: Record<string, unknown>) => ({
+    state: "after_intervention",
+    intervention: { description: "x", ...intervention },
+    evidence: [screenshot],
   });
 
   it("requires a product or offer block to match the promise's block", () => {
-    expect(finding("producto", fallida("entrega"))).toEqual([
-      "acta.json → hallazgos[H1]: es un bloqueo de producto, pero F1.a figura como bloqueo de entrega: iguala el área o corrige el estado",
+    expect(finding("product", failed("delivery"))).toEqual([
+      "report.json → findings[H1]: is a product blocker, but C1.a is recorded as a delivery blocker: match the area or fix the state",
     ]);
-    expect(finding("producto", tras({ tipo: "configuracion_entrega" }))[0]).toContain(
-      "figura como bloqueo de entrega",
+    expect(finding("product", withIntervention({ type: "delivery_setup" }))[0]).toContain(
+      "recorded as a delivery blocker",
     );
-    expect(finding("oferta", tras({ tipo: "rescate", bloqueo_original: "producto" }))[0]).toContain(
-      "es un bloqueo de oferta",
-    );
-    expect(finding("oferta", tras({ tipo: "rescate", bloqueo_original: "oferta" }))).toEqual([]);
-    expect(finding("producto", fallida("producto"))).toEqual([]);
+    expect(
+      finding("offer", withIntervention({ type: "rescue", blocked_by: "product" }))[0],
+    ).toContain("is a offer blocker");
+    expect(finding("offer", withIntervention({ type: "rescue", blocked_by: "offer" }))).toEqual([]);
+    expect(finding("product", failed("product"))).toEqual([]);
   });
 
   it("accepts a delivery block on any failed or intervened promise", () => {
-    expect(finding("entrega", fallida("producto"))).toEqual([]);
-    expect(finding("entrega", tras({ tipo: "configuracion_entrega" }))).toEqual([]);
+    expect(finding("delivery", failed("product"))).toEqual([]);
+    expect(finding("delivery", withIntervention({ type: "delivery_setup" }))).toEqual([]);
   });
 
-  it("does not let a snapshot holding the Regidor's changes prove a verified promise", () => {
+  it("does not let a snapshot holding the stage manager's changes prove a verified promise", () => {
     const rescued = [
       ...snapshots,
       snap(
         "S_1b",
-        { cuentas: [1] },
+        { accounts: [1] },
         { taken_at: "2026-12-18T08:40:00.000Z", after_intervention: true },
       ),
     ];
     const owned = {
       id: "H9",
-      titulo: "x",
-      ficha: "F1",
-      area: "producto",
-      gravedad: "friccion",
-      tras_intervencion: true,
-      evidencias: [captura],
+      title: "x",
+      sheet: "C1",
+      area: "product",
+      severity: "friction",
+      after_intervention: true,
+      evidence: [screenshot],
     };
-    const verified = (evidencias: unknown[]) =>
+    const verified = (evidence: unknown[]) =>
       problemsOf(
         input({
-          acta: acta(
-            { hallazgos: [owned] },
+          report: report(
+            { findings: [owned] },
             {
-              promesas: [
-                { id: "F1.a", estado: "verificada", evidencias },
-                { id: "F1.b", estado: "no_ensayada", motivo: "x" },
+              promises: [
+                { id: "C1.a", state: "verified", evidence },
+                { id: "C1.b", state: "untested", reason: "x" },
               ],
             },
           ),
           probe: { ...probe, snapshots: rescued, diffFile: () => true },
         }),
       );
-    expect(verified([{ tipo: "diff", de: "S_1", a: "S_1b" }])).toEqual([
-      "acta.json → fichas[F1].promesas[F1.a]: S_1b recoge la intervención del Regidor y no prueba lo que hizo el cliente: cita un diff que empiece en S_1b o marca la promesa tras_intervencion",
+    expect(verified([{ type: "diff", from: "S_1", to: "S_1b" }])).toEqual([
+      "report.json → sheets[C1].promises[C1.a]: S_1b includes the stage manager's intervention and does not prove what the customer did: cite a diff that starts at S_1b or mark the promise after_intervention",
     ]);
-    expect(verified([{ tipo: "snapshot", tag: "S_1b" }])).toHaveLength(1);
-    expect(verified([{ tipo: "snapshot", tag: "S_1" }, captura])).toEqual([]);
+    expect(verified([{ type: "snapshot", tag: "S_1b" }])).toHaveLength(1);
+    expect(verified([{ type: "snapshot", tag: "S_1" }, screenshot])).toEqual([]);
   });
 });

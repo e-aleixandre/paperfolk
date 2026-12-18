@@ -1,0 +1,58 @@
+# Customer sheet: one real (or realistic) customer you could have tomorrow.
+# Business only: who they are, what they were sold and what they must achieve.
+# No routes, selectors or interface hints: the blind customer cannot see the code.
+# Check it without sealing: paperfolk seal --dry-run
+#
+# Required: version, id, customer, profile, starting_point, roles (at least 1),
+# promises (at least 1) and day_1 (at least 1). day_2 is optional (feature
+# mode: a single act).
+version: 1
+id: C1
+customer: Harbor Tavern
+profile: Preloaded · owner on desktop and waiter on mobile
+starting_point: >-
+  Account created through the official sign-up flow, with a 24-dish menu, 2
+  rooms and 6 bookings for tomorrow. The owner has already signed in once.
+
+# device: desktop | tablet | mobile (closed list; a laptop is desktop).
+# viewport is optional: WIDTHxHEIGHT. One person with two devices is two
+# roles; the blind customer is the same one and changes viewport.
+roles:
+  - role: owner
+    device: desktop
+    viewport: 1440x900
+  - role: waiter
+    device: mobile
+    viewport: 390x844
+
+# What was sold, each with a stable id. critical: true if there is no launch
+# without it. Optional fields:
+#   depends_on     what must be in place to test it
+#   mutates_state  true if it writes data: check then requires a diff with
+#                  `change`, or a snapshot whose field changed, before it
+#                  accepts the promise as verified
+#   capability     id from map.yaml, for paperfolk coverage
+promises:
+  - id: C1.group-booking
+    text: A group of 9 or more can request a table from the public page.
+    critical: true
+    mutates_state: true
+    capability: bookings.group
+  - id: C1.allergies
+    text: Diners declare allergies with consent and the floor sees them at seating.
+    critical: true
+  - id: C1.seat-from-mobile
+    text: The waiter seats a booking from their phone without help.
+    critical: true
+  - id: C1.notifications
+    text: Diners get a confirmation and a reminder by email or WhatsApp.
+    critical: false
+    depends_on: messaging channel configured
+
+# Assignments in business language, per act.
+day_1:
+  - "Set up tomorrow's service and leave the public page ready to share."
+  - "A party of 10 wants to come on Saturday: check that they can book."
+day_2:
+  - "The 9:00 pm booking arrives and a table asks for the bill; handle both from your phone."
+  - "A diner asks us to delete their data: do it and check that no trace is left."
