@@ -1,8 +1,9 @@
 import type { EvaluatedSheet } from "./check.js";
 import { untestedTwin } from "./coherence.js";
-import { EMPTY, type Html, hrefTo, html, trusted } from "./html.js";
+import { EMPTY, type Html, hrefTo, html } from "./html.js";
 import { type Priority, priorities } from "./priorities.js";
-import { LOGO_MARK, REPORT_CSS } from "./report-css.js";
+import { portrait } from "./report-art.js";
+import { documentPage, notices } from "./report-frame.js";
 import type { Area, Evidence, PromiseRecord, Rehearsal, Report, Seal, Verdict } from "./schemas.js";
 import { VERDICTS } from "./schemas.js";
 
@@ -20,9 +21,6 @@ export type ReportModel = {
   readonly base: string;
   readonly version: string;
 };
-
-const CSP =
-  "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
 export const VERDICT_LABEL: Readonly<Record<Verdict, string>> = {
   ship: "Ship",
@@ -110,8 +108,8 @@ function evidenceLink(e: Evidence, base: string, short = false): Html {
 const items = (list: ReadonlyArray<string>): Html[] => list.map((text) => html`<li>${text}</li>`);
 
 // The reasons, worst level first: the first group is the one that decides.
-function verdictCell(sheet: EvaluatedSheet): Html {
-  const { verdict, blockers, insufficient, conditions } = sheet.computed;
+function reasons(sheet: EvaluatedSheet): Html {
+  const { blockers, insufficient, conditions } = sheet.computed;
   const group = (list: ReadonlyArray<string>, label: string): Html =>
     list.length === 0
       ? EMPTY
@@ -121,48 +119,64 @@ function verdictCell(sheet: EvaluatedSheet): Html {
       ? EMPTY
       : html`<div class="cond"><strong>Delivery condition</strong><ul>${items(conditions)}</ul></div>`;
   const insufficientLabel = blockers.length === 0 ? "Decides" : "Also, not enough evidence";
-  return html`<td data-l="Verdict"><span class="stamp ${verdict}">${VERDICT_LABEL[verdict]}</span>${group(blockers, "Decides")}${group(insufficient, insufficientLabel)}${cond}</td>`;
+  return html`${group(blockers, "Decides")}${group(insufficient, insufficientLabel)}${cond}`;
 }
 
-function promisesCell(sheet: EvaluatedSheet, base: string): Html {
+function promises(sheet: EvaluatedSheet, base: string): Html {
   const rows = sheet.outcomes.map(({ promise, record }) => {
     const ev =
       record.state === "untested"
         ? EMPTY
         : html`<span class="ev">${record.evidence.map((e) => evidenceLink(e, base, true))}</span>`;
-    const crit = promise.critical ? html` <span class="crit">· critical</span>` : EMPTY;
+    const crit = promise.critical ? html`<span class="crit">Critical</span>` : EMPTY;
     const tag =
       record.state === "after_intervention"
         ? html`<span class="tag">AFTER INTERVENTION</span>`
         : EMPTY;
-    return html`<li><span class="pstate ${record.state}">${stateLabel(record)}</span><span>${promise.text}${crit}${tag}${ev}</span></li>`;
+    return html`<li><span class="pstate ${record.state}">${stateLabel(record)} ${crit}${tag}</span><span>${promise.text}</span>${ev}</li>`;
   });
-  return html`<td data-l="Promises"><ul class="promises">${rows}</ul></td>`;
+  return html`<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · ${sheet.sheet.id}</h3><span>Evidence</span></div>
+<ul class="promises">${rows}</ul></section>`;
 }
 
-function fixCell(sheet: EvaluatedSheet): Html {
+function fixes(sheet: EvaluatedSheet): Html {
   const areas = (["product", "offer", "delivery"] as const).filter(
     (area) => sheet.report.fix[area].length > 0,
   );
   if (areas.length === 0) {
-    return html`<td data-l="What to fix"><span class="none">Nothing to fix as far as the rehearsal went</span></td>`;
+    return html`<p class="none">Nothing to fix as far as the rehearsal went.</p>`;
   }
   const blocks = areas.map(
     (area) => html`<dt>${AREA_LABEL[area]}</dt><dd><ul>${items(sheet.report.fix[area])}</ul></dd>`,
   );
-  return html`<td data-l="What to fix"><dl class="fix">${blocks}</dl></td>`;
+  return html`<dl class="fix">${blocks}</dl>`;
 }
 
-function sheetRow(entry: EvaluatedSheet, base: string): Html {
-  const { sheet } = entry;
-  return html`<tr><th scope="row">${sheet.customer}<small>${sheet.id} · ${sheet.profile}</small><p>${entry.report.summary}</p></th>${verdictCell(entry)}${promisesCell(entry, base)}${fixCell(entry)}</tr>`;
+// The index is local to this document. Never turn a customer-supplied ID into
+// a selector. Native radio buttons keep the list keyboard-accessible offline.
+function customer(entry: EvaluatedSheet, base: string, index: number, active: number): Html {
+  const { sheet, computed, outcomes } = entry;
+  const count = outcomes.length;
+  const selected = index === active ? html` checked` : EMPTY;
+  return html`<div class="case">
+<input type="radio" name="customer" id="case-${index}" aria-controls="file-${index}"${selected}>
+<label class="person" for="case-${index}">${portrait(index)}
+<span class="identity"><b>${sheet.customer}</b> <small>${sheet.id} · ${count} ${plural(count, "promise", "promises")}</small></span>
+<span class="stamp ${computed.verdict}">${VERDICT_LABEL[computed.verdict]}</span></label>
+<div class="file" id="file-${index}">
+<section class="record"><div class="profile">${sheet.id} · ${sheet.profile}</div>
+<h3>${sheet.customer}</h3><p>${entry.report.summary}</p>${reasons(entry)}
+<div class="remedy"><h4>What to fix</h4>${fixes(entry)}</div></section>
+${promises(entry, base)}</div></div>`;
 }
 
-function sheetsTable(model: ReportModel): Html {
-  return html`<h2 class="sec" id="customers">One customer per row</h2>
-<div class="tablewrap"><table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>
-<thead><tr><th scope="col">Customer</th><th scope="col">Computed verdict</th><th scope="col">Promises sold</th><th scope="col">What to fix</th></tr></thead>
-<tbody>${model.sheets.map((entry) => sheetRow(entry, model.base))}</tbody></table></div>`;
+function customers(model: ReportModel, selected: number): Html {
+  const count = model.sheets.length;
+  const rows = model.sheets.map((entry, i) => customer(entry, model.base, i, selected));
+  return html`<section id="customers" aria-label="Customer verdicts">
+<div class="cases" role="radiogroup" aria-labelledby="directory-title" style="--count:${count}">
+<div class="rubric directory"><h2 id="directory-title">Customer</h2><span>Computed verdict</span></div>
+${rows}<p class="hint">Select a customer to inspect the verdict.</p></div></section>`;
 }
 
 function finding(h: Report["findings"][number], n: number, base: string): Html {
@@ -219,13 +233,6 @@ function untested(model: ReportModel): Html {
   return html`<section><h2 class="sec" id="untested">Untested</h2>${body}</section>`;
 }
 
-function titleBlock(model: ReportModel): Html {
-  const { product } = model.rehearsal;
-  const sealed = `${model.seal.sealed_at.slice(0, 16).replace("T", " ")} UTC`;
-  return html`<header class="titleblock"><div class="brand">${trusted(LOGO_MARK)}<strong>Paperfolk</strong><span>Launch report</span></div>
-<dl><div><dt>Product</dt><dd>${product.name}</dd></div><div><dt>Revision</dt><dd>${product.revision}</dd></div><div><dt>Sealed</dt><dd>${sealed}</dd></div><div><dt>Customers</dt><dd>${model.sheets.length}</dd></div></dl></header>`;
-}
-
 const LEVEL_LABEL: Readonly<Record<Priority["level"], string>> = {
   do_not_ship: "Blocks",
   insufficient_evidence: "Insufficient evidence",
@@ -248,38 +255,41 @@ function first(model: ReportModel): Html {
   const more = all.length - MAX_PRIORITIES;
   const tail =
     more > 0
-      ? html`<p class="more">And ${more} more in <a href="#customers">the per-customer table</a>.</p>`
+      ? html`<p class="more">And ${more} more in <a href="#customers">the customer files</a>.</p>`
       : EMPTY;
   return html`<section class="first" aria-labelledby="first"><h2 id="first">Fix first</h2><ol>${rows}</ol>${tail}</section>`;
 }
 
-function summary(model: ReportModel): Html {
-  const verdicts = model.sheets.map((entry) => entry.computed.verdict);
-  const worstVerdict = worst(verdicts);
+function summary(model: ReportModel, verdicts: Verdict[], overall: Verdict): Html {
+  const sealed = `${model.seal.sealed_at.slice(0, 16).replace("T", " ")} UTC`;
   const figures = VERDICTS.map(
     (v) =>
       html`<div class="${v}"><dt>${VERDICT_LABEL[v]}</dt><dd>${verdicts.filter((x) => x === v).length}</dd></div>`,
   );
-  return html`<section class="verdict"><p class="kicker"><span class="stamp large ${worstVerdict}">${VERDICT_LABEL[worstVerdict]}</span><span>Dress rehearsal · computed verdict, not written</span></p>
-<h1>${headline(verdicts)}</h1>
-<p class="lead">Each verdict comes from the promises sold and their evidence, using the rules of <code>paperfolk check</code>. What was not tested does not count as good.</p>
-<dl class="figures">${figures}</dl>${first(model)}${notices(model)}</section>`;
-}
-
-function notices(model: ReportModel): Html {
-  if (model.notices.length === 0) return EMPTY;
-  return html`<div class="notices"><strong>Integrity notices</strong><ul>${items(model.notices)}</ul></div>`;
+  return html`<section class="overview">
+<div class="heading"><div><div class="kicker">${verdicts.length} ${plural(verdicts.length, "customer", "customers")} · Computed verdict</div><h1>Launch Report</h1><p class="lead">${headline(verdicts)}</p></div>
+<div class="seal"><span class="stamp large ${overall}">${VERDICT_LABEL[overall]}</span><span><b>Sealed</b> ${sealed}</span></div></div>
+<dl class="figures verdicts">${figures}</dl>
+</section>${first(model)}${notices("Integrity notices", model.notices)}`;
 }
 
 function footer(model: ReportModel): Html {
   const files = Object.keys(model.seal.files).length;
-  return html`<footer class="foot"><p>Generated by Paperfolk ${model.version} from report.json. SHA-256 seal of ${files} ${plural(files, "file", "files")} (sheets, rehearsal and bets), intact at generation.</p><p>A rehearsal shows what happened with these customers in this environment; it does not predict the behavior of real people.</p></footer>`;
+  return html`<p>Generated by Paperfolk ${model.version} from report.json. SHA-256 seal of ${files} ${plural(files, "file", "files")} intact at generation. Sealed inputs include the sheets, the plan and any bets.</p>
+<p><code>paperfolk check</code> computes each verdict from the promises sold and their evidence. Untested work never counts as verified.</p>
+<p>This run describes these customers in this environment. It does not predict the behavior of real people.</p>`;
 }
 
 export function renderReport(model: ReportModel): string {
-  const page = html`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="referrer" content="no-referrer"><title>Launch report · ${model.rehearsal.product.name}</title><style>${trusted(REPORT_CSS)}</style></head>
-<body><div class="page">${titleBlock(model)}<main>${summary(model)}${sheetsTable(model)}${findings(model)}<div class="pair">${untested(model)}${dismissed(model)}</div></main>${footer(model)}</div></body></html>
-`;
-  return page.html;
+  const verdicts = model.sheets.map((entry) => entry.computed.verdict);
+  const overall = worst(verdicts);
+  return documentPage({
+    title: "Launch Report",
+    file: "report.html",
+    product: model.rehearsal.product.name,
+    revision: model.rehearsal.product.revision,
+    content: html`${summary(model, verdicts, overall)}${customers(model, verdicts.indexOf(overall))}
+<section class="block">${findings(model)}</section><div class="pair">${untested(model)}${dismissed(model)}</div>`,
+    footer: footer(model),
+  });
 }

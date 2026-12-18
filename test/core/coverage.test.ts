@@ -196,11 +196,25 @@ describe("renderCoverage", () => {
   if (!result.ok) throw new Error("fixture");
   const page = renderCoverage({ coverage: result, version: "2.0.0" });
 
+  it("matches each gap to its original capability even when ordered by urgency", () => {
+    const links = Array.from(page.matchAll(/href="#cap-(\d+)"/g), (match) => Number(match[1]));
+    expect(links).toEqual([0, 7]);
+    for (const i of links) {
+      const row = page.split(`<li id="cap-${i}">`)[1]?.split("</li>")[0];
+      expect(row).toContain(map.capabilities[i]?.title);
+    }
+    expect(page).toContain("<dt>Covered</dt><dd>85%</dd>");
+    expect(page).toContain("<dt>Verified</dt><dd>28%</dd>");
+    expect(page).toContain("<dt>Failed</dt><dd>1</dd>");
+    expect(page).toContain("<dt>Untested</dt><dd>1</dd>");
+    expect(page).toContain('content="default-src &#39;none&#39;; img-src &#39;self&#39;');
+  });
+
   it("is self-contained, escaped and states both numbers", () => {
     expect(page).not.toMatch(/<script|https?:\/\/|<link|@import|url\(/);
     expect(page).toContain("Menu &lt;b&gt;");
     expect(page).toContain("85 % of the product covered; 28 % verified");
-    expect(page).toContain("6 of 7 testable capabilities attempted · 1 failed (14 %)");
+    expect(page).toContain("6 of 7 testable capabilities attempted · 1 failed (14%)");
     expect(page).toContain('<span class="s-verified" style="flex-grow:2"></span>');
     expect(page).toContain("Open gaps · 2");
     expect(page).toContain("CONFLICT");

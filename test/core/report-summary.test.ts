@@ -59,8 +59,8 @@ describe("Fix first", () => {
     expect(top).toContain(
       '<span class="lvl do_not_ship">Blocks</span><span><strong>Promise a</strong><small>C1 · Product · a</small>',
     );
-    expect(top).toContain('And 3 more in <a href="#customers">the per-customer table</a>.');
-    expect(page.indexOf("Fix first")).toBeLessThan(page.indexOf("One customer per row"));
+    expect(top).toContain('And 3 more in <a href="#customers">the customer files</a>.');
+    expect(page.indexOf("Fix first")).toBeLessThan(page.indexOf('id="customers"'));
   });
 
   it("says plainly when nothing blocks", () => {
@@ -125,5 +125,29 @@ describe("folded detail", () => {
     });
     expect(page.match(/<strong>Promise a<\/strong>/g)).toHaveLength(1);
     expect(page).toContain("<strong>Offline mode</strong>");
+  });
+});
+
+describe("the customer directory", () => {
+  it("opens the first worst verdict and preserves every other customer's file", () => {
+    const page = render([
+      evaluated("C1", [{ id: "accept", record: verified }]),
+      evaluated("C2", [{ id: "pending", record: untested }]),
+      evaluated("C3", [{ id: "broken", record: fails("offer") }]),
+      evaluated("C4", [{ id: "blocked", record: fails("product") }]),
+    ]);
+    expect(page).toContain('role="radiogroup" aria-labelledby="directory-title"');
+    expect(page.match(/type="radio" name="customer"/g)).toHaveLength(4);
+    expect(page.match(/aria-controls="file-\d+" checked/g)).toEqual([
+      'aria-controls="file-2" checked',
+    ]);
+    for (const [i, id] of ["accept", "pending", "broken", "blocked"].entries()) {
+      expect(page).toContain(`<label class="person" for="case-${i}">`);
+      const file = page
+        .split(`class="file" id="file-${i}">`)[1]
+        ?.split("</section></div></div>")[0];
+      expect(file).toContain(`Promises sold · C${i + 1}`);
+      expect(file).toContain(`Promise ${id}`);
+    }
   });
 });
