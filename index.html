@@ -68,7 +68,7 @@ h1 span,h1 em{white-space:nowrap}.hero p{font-size:clamp(18px,1.42vw,21px);line-
 .demos{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:48px;background:var(--white);border:1px solid #d5cdbc;border-radius:12px;box-shadow:0 3px 5px #41210408}
 .demos a{display:flex;align-items:center;gap:clamp(12px,1.3vw,20px);padding:26px clamp(16px,2vw,32px);font-size:clamp(18px,1.5vw,22px);font-weight:600;letter-spacing:-.035em;line-height:1.28;transition:background .18s}
 .demos a:first-child{border-radius:11px 0 0 11px}.demos a:last-child{border-radius:0 11px 11px 0}.demos a+a{border-left:1px solid var(--rule)}
-.demos a:after{content:'↗';margin-left:auto;font:23px var(--sans);color:var(--amber)}
+.demos .icon{margin-left:auto;width:24px;height:24px;color:var(--amber)}
 .demos small{display:block;color:var(--mid);font-size:14px;font-weight:400;letter-spacing:-.01em;margin-top:5px}
 .file-icon{display:grid;place-items:center;flex:none;width:36px;height:44px;background:linear-gradient(45deg,#e89022 50%,transparent 50%) top right/12px 12px no-repeat,#ffdf9e;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%);border-radius:3px;padding-top:6px;color:#79410b;font:600 14px var(--mono)}
 .demos a:is(:hover,:focus-visible){background:#fff1d2;color:#874108}
@@ -229,9 +229,9 @@ footer{gap:32px;min-height:120px;font-size:14px;color:var(--mid);padding-block:3
  <h2 id="report-title">See the evidence.</h2>
  <p class="demo-intro">The Paperfolk CLI generated these HTML reports from synthetic rehearsals. No JavaScript required.</p>
  <nav class="demos" aria-label="CLI outputs">
-  <a href="demo/report.html"><span class="file-icon" aria-hidden="true">01</span><span>Launch Report<small>5 customers · 1 blocked</small></span></a>
-  <a href="demo/coverage.html"><span class="file-icon" aria-hidden="true">02</span><span>Coverage Map<small>8 capabilities · 4 verified</small></span></a>
-  <a href="demo/compare.html"><span class="file-icon" aria-hidden="true">03</span><span>Release Compare<small>2 fixed · 3 carried over · 0 regressions</small></span></a>
+  <a href="demo/report.html"><span class="file-icon" aria-hidden="true">01</span><span>Launch Report<small>5 customers · 1 blocked</small></span><svg class="icon ext" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+  <a href="demo/coverage.html"><span class="file-icon" aria-hidden="true">02</span><span>Coverage Map<small>8 capabilities · 4 verified</small></span><svg class="icon ext" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+  <a href="demo/compare.html"><span class="file-icon" aria-hidden="true">03</span><span>Release Compare<small>2 fixed · 3 carried over · 0 regressions</small></span><svg class="icon ext" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
  </nav>
  <div class="head-row"><h3>Preview the first run</h3>
  <div class="switcher" role="group" aria-label="Interactive preview"><button type="button" aria-pressed="true" aria-controls="launch" data-view="launch"><svg class="icon doc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6m-6 4h4"/></svg> Launch Report</button><button type="button" aria-pressed="false" aria-controls="coverage" data-view="coverage"><svg class="icon grid" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Coverage Map</button></div></div>
