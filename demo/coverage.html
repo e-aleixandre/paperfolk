@@ -35,8 +35,7 @@ code{font:13px/1.45 var(--mono);letter-spacing:0}
 .meta{gap:26px;margin-left:auto;max-width:42%;justify-content:flex-end;align-items:flex-start}
 .meta div{display:block}
 .meta dt{white-space:nowrap}.meta dd{font-weight:600;font-size:15px}
-/* The product never breaks mid-word; the revision (several repos) is what wraps. */
-.meta div:first-child{flex:0 1 auto;min-width:min-content}.meta div:first-child dd{overflow-wrap:break-word}.meta div:last-child dd{font:13px var(--mono)}
+.meta div:first-child{max-width:54%}.meta div:last-child{min-width:8ch}.meta div:last-child dd{font:13px var(--mono)}
 .clip{position:absolute;top:-3px;left:calc(50% - 34px);width:68px;height:33px;border-radius:4px 4px 2px 2px;box-shadow:0 3px 5px #4e391d42;
   background:linear-gradient(#1b1916,#615d57 6%,#32302b 12%,#181612 30%,#302d29 89%,#1b1916)}
 .clip:before{content:"";position:absolute;border:3px solid #9a9287;border-radius:11px 11px 6px 6px;inset:-31px 15px 3px;
@@ -59,6 +58,8 @@ code{font:13px/1.45 var(--mono);letter-spacing:0}
   border:1.4px solid currentColor;border-radius:2px;white-space:nowrap;padding:4px 7px 3px;background:color-mix(in srgb,currentColor 4%,transparent)}
 .stamp.large{font-size:15px;letter-spacing:.08em;border-width:2px;transform:rotate(-3deg);padding:8px 13px 6px}
 .figures{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}
+.figures:has(>div:nth-child(6)){grid-template-columns:repeat(6,1fr)}
+.figures:has(>div:nth-child(6))>div{padding-inline:13px}
 .figures>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:4px;padding:13px 22px 14px}
 .figures>div+div{border-left:1px solid var(--line)}
 .figures dd{color:var(--tone,var(--ink));font:700 37px/1.08 var(--serif);letter-spacing:-.04em;font-variant-numeric:lining-nums}
@@ -71,8 +72,11 @@ code{font:13px/1.45 var(--mono);letter-spacing:0}
 .first small{display:block;margin-top:3px;letter-spacing:.01em;text-transform:none}
 .lvl,.st,.pstate{font-size:11px;letter-spacing:.035em;font-weight:700;color:var(--tone)}
 .more,.empty,.none{color:var(--quiet);font-size:14px}.more,.empty,.first>.none{margin-top:13px}
-.notices{display:grid;grid-template-columns:160px 1fr;gap:18px;background:#fff2d6;padding:14px var(--pad);border-top:1px solid #e6c997;color:#604016;font-size:13px}
-.notices strong{color:#7d4510;font-weight:bold;align-self:start;line-height:1.6}.notices li+li{margin-top:5px}
+.notices{background:#faf7ee;border-top:1px solid var(--line);font-size:13px;color:var(--mid)}
+.notices summary{padding-inline:var(--pad);font-size:13px}
+.notices>div{display:grid;grid-template-columns:160px 1fr;gap:18px;padding:14px var(--pad)}
+.notices strong{color:var(--ochre);font-weight:bold;line-height:1.6}.notices li+li{margin-top:5px}
+.notices[open]>summary:first-child{background:#fff2d6;color:#604016}
 
 /* The selected file shares a row with the directory; its ledger spans both columns. */
 .cases{position:relative;display:grid;grid-template-columns:43% 57%;grid-template-rows:repeat(calc(var(--count) + 1),max-content) 1fr}
@@ -101,20 +105,25 @@ input:checked+label:after{border-color:var(--ink)}
 .ledger .rubric{background:var(--wash);border-bottom:1px solid var(--line)}.ledger .rubric h3{font-weight:700;color:var(--ink)}
 
 .promises li,.ledger .rubric{display:grid;grid-template-columns:145px 1.1fr 1fr;align-items:baseline;gap:12px 24px;padding:15px var(--pad);font-size:14px}
+.promises li:has(.shot){align-items:start}
 .ledger .rubric{font-size:11.5px}
 .promises .crit{display:block;color:var(--quiet);margin-top:3px}
 .promises li+li,.findings li+li,.list li+li{border-top:1px solid var(--hair)}
 .crit{font-size:10px;letter-spacing:.02em}.tag{display:block;width:fit-content;margin-top:4px;color:var(--stop);font-size:10px;font-weight:600}
 .ev{display:flex;flex-wrap:wrap;gap:6px 12px}.ev a,.ev code{font:12px/1.5 var(--mono);letter-spacing:0}
 .ev code{padding:1px 5px;background:#f2ecdf;border-radius:2px}.ev a{text-decoration-color:#c49e73}
+.shot{flex-basis:100%}.shot summary{display:grid;justify-content:start;gap:6px;padding:0;width:fit-content;max-width:100%;cursor:zoom-in}
+.shot summary img{display:block;width:180px;max-width:100%;height:auto;max-height:132px;object-fit:contain;object-position:left;border:1px solid var(--line);border-radius:4px;background:var(--wash)}
+.shot summary span{font:12px/1.5 var(--mono);color:var(--ochre)}.shot summary:after{display:none}
+.shot[open] summary{cursor:zoom-out;border:0;background:transparent}.shot[open] summary img{width:100%;max-height:none}
 .findings{margin-top:8px}.findings li{display:grid;grid-template-columns:30px 1fr;gap:16px;padding:16px 0}
 .num{font-size:13px;width:28px;height:28px}.findings strong{font-size:17px;line-height:1.4;letter-spacing:-.02em}
 .sub{display:block;margin:4px 0 10px;font-size:11px;letter-spacing:.04em}.findings .ev{margin-top:6px}
 .folded{border:1px solid var(--line);margin-top:14px;background:#fffaf0}
 summary{justify-content:space-between;gap:16px;padding:13px 16px;list-style:none;cursor:pointer;font-size:14px;font-weight:600;color:var(--mid)}
 summary::-webkit-details-marker{display:none}summary:after{width:8px;height:8px;border-color:var(--ochre)}
-summary:hover,details[open] summary{background:var(--wash)}details[open] summary:after{transform:rotate(135deg)}
-details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary){padding:0 16px;margin:0}
+summary:hover,details[open]>summary{background:var(--wash)}details[open]>summary:after{transform:rotate(135deg)}
+details[open]>summary{border-bottom:1px solid var(--line)}.folded>*:not(summary){padding:0 16px;margin:0}
 .pair{display:grid;grid-template-columns:1fr 1fr}.pair section{padding:26px var(--pad)}.pair section+section{border-left:1px solid var(--line)}
 .list li{padding:12px 0;font-size:14px}.list small{display:block;color:var(--mid);font-size:13px;margin-top:4px}
 .foot{justify-content:space-between;background:#f6f1e7;gap:24px;padding:20px var(--pad);color:var(--quiet);font-size:12px;line-height:1.6}
@@ -124,7 +133,13 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
 .changes li{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:baseline;padding:11px 0}
 .changes li+li{border-top:1px solid var(--hair)}.changes strong{font-weight:500;line-height:1.42}
 .changes small{display:block;margin-top:3px;color:var(--quiet);font-size:12.5px}
-.pair h3{font-size:22px;margin:2px 0 6px}
+.runs{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:15px;margin-bottom:8px;font-weight:600}
+.carried.folded{margin:0}
+@media(min-width:741px) and (max-width:1000px){
+  .figures:has(>div:nth-child(6)){grid-template-columns:repeat(3,1fr)}
+  .figures>div:nth-child(n+5),.figures:has(>div:nth-child(6))>div:nth-child(4){border-top:1px solid var(--line)}
+  .figures:has(>div:nth-child(6))>div:nth-child(4){border-left:0}
+}
 
 /* Coverage uses the same decision palette, with hatching for untested scope. */
 .map-art{width:142px;margin-right:10px}
@@ -157,7 +172,7 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
   .profile{font-size:11px}.cases{grid-template-columns:39% 61%}
   .promises li{grid-template-columns:140px 1fr;gap:7px 16px}.promises .ev{grid-column:2}.ledger .rubric{display:flex}.ledger .rubric span:first-child{display:none}
   .gaps a{grid-template-columns:104px auto;gap:2px 12px}.gaps small{grid-column:2;text-align:left}
-  .map-art{width:110px}.notices{grid-template-columns:130px 1fr}.legend{justify-content:flex-start}
+  .map-art{width:110px}.notices>div{grid-template-columns:130px 1fr}.legend{justify-content:flex-start}
   .domain .rubric,.capabilities>li{grid-template-columns:35fr 22fr 43fr;gap:12px}
 }
 @media(max-width:740px){
@@ -172,7 +187,7 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
   h1{font-size:clamp(35px,8.5vw,43px)}h2{font-size:25px}.lead{font-size:16px;margin-top:8px;line-height:1.4}
   .seal{margin:18px 0 0;display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:11px}
   .stamp.large{font-size:11px;border-width:1.5px;padding:6px;letter-spacing:.045em;transform:rotate(-1.75deg)}
-  .seal>span+span{text-align:right}.figures{grid-template-columns:repeat(2,1fr)}.figures>div{padding:10px 12px;gap:2px}
+  .seal>span+span{text-align:right}.figures,.figures:has(>div:nth-child(6)){grid-template-columns:repeat(2,1fr)}.figures>div{padding:10px 12px;gap:2px}
   .figures>div:nth-child(odd){border-left:0}.figures>div:nth-child(n+3){border-top:1px solid var(--line)}
   .figures dd{font-size:30px}.figures dt{font-size:10px;letter-spacing:.035em}.verdicts dt:before{margin-right:5px}
   .first,.block,.pair section{padding-block:21px}.first h2{gap:9px}.first h2:before{width:25px;height:25px;font-size:15px}
@@ -180,7 +195,7 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
   .first li:last-child{padding-bottom:0}.first small,.gaps small{font-size:11px;grid-column:1}
   .gaps li{padding:0}.gaps small{margin:0}.gaps a{position:relative;padding-right:24px}
   .gaps small:after{position:absolute;right:4px;top:calc(50% - 12px)}
-  .notices{display:block;padding-block:13px}.notices strong{display:block;margin-bottom:4px}
+  .notices>div{display:block;padding-block:13px}.notices strong{display:block;margin-bottom:4px}
   /* Keep the selector in place when a long file gives way to a shorter one.
      Collapsing a previous sibling above the tap would scroll the result away. */
   .cases{grid-template-columns:100%}
@@ -260,29 +275,30 @@ details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
 <p class="key">A failed capability counts as covered, never as verified. Percentages exclude capabilities marked “Not testable”.</p></section><section class="first gaps"><h2>Open gaps · 3</h2><ol><li><a href="#cap-3"><span class="st untested">Untested</span>
 <strong>Import dishes from a PDF menu.</strong><small>menu.import · Menu · critical</small></a></li><li><a href="#cap-0"><span class="st failed">Failed</span>
 <strong>Change a price from a phone and see it on the public menu.</strong><small>menu.prices · Menu · critical</small></a></li><li><a href="#cap-7"><span class="st untested">Untested</span>
-<strong>Send a booking reminder by text.</strong><small>bookings.sms · Bookings</small></a></li></ol></section><section class="block" id="capabilities"><h2>By domain</h2><section class="domain">
+<strong>Send a booking reminder by text.</strong><small>bookings.sms · Bookings</small></a></li></ol></section><details class="notices"><summary>Integrity &amp; environment notes (1)</summary>
+<div><strong>Environment notes</strong><ul><li>first-pass: repository is not a git checkout</li></ul></div></details><section class="block" id="capabilities"><h2>By domain</h2><section class="domain">
 <h3>Menu</h3><div class="rubric"><span>Capability</span><span>State</span><span>Promises that test it</span></div>
 <ul class="capabilities"><li id="cap-0"><div><strong>Change a price from a phone and see it on the public menu.</strong><small>menu.prices <span class="crit">· critical</span></small></div>
 <div><span class="st failed">Failed</span></div>
-<div><ul class="attempts"><li>C1.prices · failed <small>(<a href="report.html">first-pass</a> · C1)</small></li></ul></div></li><li id="cap-3"><div><strong>Import dishes from a PDF menu.</strong><small>menu.import <span class="crit">· critical</span></small></div>
+<div><ul class="attempts"><li>C1.prices · failed <small>(first-pass · C1)</small></li></ul></div></li><li id="cap-3"><div><strong>Import dishes from a PDF menu.</strong><small>menu.import <span class="crit">· critical</span></small></div>
 <div><span class="st untested">Untested</span></div>
-<div><ul class="attempts"><li>C4.import · untested <small>(<a href="report.html">first-pass</a> · C4)</small></li></ul></div></li><li id="cap-5"><div><strong>Mark a dish as sold out on the public menu.</strong><small>menu.sold-out <span class="crit">· critical</span></small></div>
+<div><ul class="attempts"><li>C4.import · untested <small>(first-pass · C4)</small></li></ul></div></li><li id="cap-5"><div><strong>Mark a dish as sold out on the public menu.</strong><small>menu.sold-out <span class="crit">· critical</span></small></div>
 <div><span class="st verified">Verified</span></div>
-<div><ul class="attempts"><li>C1.sold-out · verified <small>(<a href="report.html">first-pass</a> · C1)</small></li></ul></div></li></ul></section><section class="domain">
+<div><ul class="attempts"><li>C1.sold-out · verified <small>(first-pass · C1)</small></li></ul></div></li></ul></section><section class="domain">
 <h3>Bookings</h3><div class="rubric"><span>Capability</span><span>State</span><span>Promises that test it</span></div>
 <ul class="capabilities"><li id="cap-1"><div><strong>Call the venue from the booking page for groups of nine or more.</strong><small>bookings.groups <span class="crit">· critical</span></small></div>
 <div><span class="st after_intervention">After intervention</span></div>
-<div><ul class="attempts"><li>C2.groups · after intervention <small>(<a href="report.html">first-pass</a> · C2)</small></li></ul></div></li><li id="cap-4"><div><strong>Save an allergy note and see it at the host stand.</strong><small>bookings.allergies <span class="crit">· critical</span></small></div>
+<div><ul class="attempts"><li>C2.groups · after intervention <small>(first-pass · C2)</small></li></ul></div></li><li id="cap-4"><div><strong>Save an allergy note and see it at the host stand.</strong><small>bookings.allergies <span class="crit">· critical</span></small></div>
 <div><span class="st verified">Verified</span></div>
-<div><ul class="attempts"><li>C5.allergies · verified <small>(<a href="report.html">first-pass</a> · C5)</small></li></ul></div></li><li id="cap-6"><div><strong>Create a reservation from a phone.</strong><small>bookings.create <span class="crit">· critical</span></small></div>
+<div><ul class="attempts"><li>C5.allergies · verified <small>(first-pass · C5)</small></li></ul></div></li><li id="cap-6"><div><strong>Create a reservation from a phone.</strong><small>bookings.create <span class="crit">· critical</span></small></div>
 <div><span class="st verified">Verified</span></div>
-<div><ul class="attempts"><li>C5.create · verified <small>(<a href="report.html">first-pass</a> · C5)</small></li></ul></div></li><li id="cap-7"><div><strong>Send a booking reminder by text.</strong><small>bookings.sms</small></div>
+<div><ul class="attempts"><li>C5.create · verified <small>(first-pass · C5)</small></li></ul></div></li><li id="cap-7"><div><strong>Send a booking reminder by text.</strong><small>bookings.sms</small></div>
 <div><span class="st untested">Untested</span></div>
 <div><p class="none">No rehearsal has touched it yet.</p></div></li></ul></section><section class="domain">
 <h3>Team</h3><div class="rubric"><span>Capability</span><span>State</span><span>Promises that test it</span></div>
 <ul class="capabilities"><li id="cap-2"><div><strong>Invite a teammate and keep their access on day two.</strong><small>team.invites <span class="crit">· critical</span></small></div>
 <div><span class="st verified">Verified</span></div>
-<div><ul class="attempts"><li>C3.invites · verified <small>(<a href="report.html">first-pass</a> · C3)</small></li></ul></div></li></ul></section></section></main>
-<footer class="foot"><div><p>Generated by Paperfolk 0.1.0-alpha.1 with <code>paperfolk coverage</code> from map.yaml and 1 intact report.</p>
+<div><ul class="attempts"><li>C3.invites · verified <small>(first-pass · C3)</small></li></ul></div></li></ul></section></section></main>
+<footer class="foot"><div><p>Generated by Paperfolk 0.1.0 with <code>paperfolk coverage</code> from map.yaml and 1 intact report.</p>
 <p>Covered means attempted with evidence that passes <code>paperfolk check</code>. One attempt does not certify every combination of role, device and data.</p></div><span class="barcode" aria-hidden="true"></span></footer>
 </div></body></html>
