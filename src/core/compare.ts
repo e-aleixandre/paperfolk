@@ -1,5 +1,6 @@
 import type { EvaluatedSheet } from "./check.js";
 import type { CapabilityCoverage, CapabilityState, Coverage } from "./coverage.js";
+import { conciseNote, runNotices } from "./notices.js";
 import type { Verdict } from "./schemas.js";
 import type { Outcome } from "./verdict.js";
 
@@ -10,9 +11,11 @@ import type { Outcome } from "./verdict.js";
 export type Side = {
   readonly name: string;
   readonly revision: string;
+  readonly runs?: ReadonlyArray<{ name: string; report: string | null }>;
 };
 
 export type RehearsalSide = Side & {
+  readonly report?: string | null;
   readonly notices: ReadonlyArray<string>;
   readonly product: string;
   readonly sheets: ReadonlyArray<EvaluatedSheet>;
@@ -50,6 +53,7 @@ export type SheetChange = {
 export type CapabilityTrend =
   | "fixed"
   | "regressed"
+  | "carried_over"
   | "newly_covered"
   | "still_failing"
   | "still_passing"
@@ -106,6 +110,7 @@ export const CAPABILITY_TRENDS: ReadonlyArray<CapabilityTrend> = [
   "regressed",
   "fixed",
   "newly_covered",
+  "carried_over",
   "still_failing",
   "still_passing",
   "unchanged",
@@ -179,6 +184,8 @@ export function productMismatch(before: RehearsalSide, after: RehearsalSide): st
 
 /** Integrity notices of both runs; one both runs share is said once. */
 export function mergeNotices(before: Notices, after: Notices): Notices {
+  before = [...new Set(before.map(conciseNote))];
+  after = [...new Set(after.map(conciseNote))];
   const shared = before.filter((n) => after.includes(n));
   const only = (list: Notices, label: string) =>
     list.filter((n) => !shared.includes(n)).map((n) => `${label}: ${n}`);
@@ -201,6 +208,10 @@ function tally<K extends string>(keys: ReadonlyArray<K>, seen: ReadonlyArray<K>)
     K,
     number
   >;
+}
+
+function rehearsalSummary({ name, revision, report }: RehearsalSide): Side {
+  return report ? { name, revision, runs: [{ name, report }] } : { name, revision };
 }
 
 export function compareRehearsals(
@@ -233,8 +244,8 @@ export function compareRehearsals(
   return {
     kind: "rehearsal",
     product: after.product,
-    before: { name: before.name, revision: before.revision },
-    after: { name: after.name, revision: after.revision },
+    before: rehearsalSummary(before),
+    after: rehearsalSummary(after),
     sheets,
     promise_counts: promiseCounts,
     sheet_counts: sheetCounts,
@@ -259,15 +270,28 @@ function capabilityTrend(
   return after === "verified" ? "still_passing" : "unchanged";
 }
 
+function coverageSummary({ name, revision, coverage }: CoverageSide): Side {
+  const runs = coverage.rehearsals.map(({ name, report }) => ({ name, report }));
+  return { name, revision, runs };
+}
+
 export function compareCoverage(before: CoverageSide, after: CoverageSide): CoverageComparison {
+  const shared = new Set(before.coverage.rehearsals.map((r) => r.name));
   const was = new Map(before.coverage.capabilities.map((c) => [c.capability.id, c.state]));
   const capabilities = after.coverage.capabilities.map((c): CapabilityChange => {
     const prior = was.get(c.capability.id) ?? "untested";
+    // An untested promise contributes no fresh evidence, even in a new run.
+    const tried = c.attempts.filter((a) => a.state !== "untested");
+    // Shared proof cannot hide a downgrade or turn an omitted failure into a fix.
+    const carried =
+      STATE_RANK[c.state] >= STATE_RANK[prior] &&
+      tried.length > 0 &&
+      tried.every((a) => shared.has(a.rehearsal));
     return {
       capability: c.capability,
       before: prior,
       after: c.state,
-      trend: capabilityTrend(prior, c.state, c.capability.critical),
+      trend: carried ? "carried_over" : capabilityTrend(prior, c.state, c.capability.critical),
     };
   });
   const counts = tally(
@@ -277,11 +301,14 @@ export function compareCoverage(before: CoverageSide, after: CoverageSide): Cove
   return {
     kind: "coverage",
     product: after.coverage.map.product,
-    before: { name: before.name, revision: before.revision },
-    after: { name: after.name, revision: after.revision },
+    before: coverageSummary(before),
+    after: coverageSummary(after),
     capabilities,
     capability_counts: counts,
     regressions: counts.regressed,
-    notices: mergeNotices(before.coverage.notices, after.coverage.notices),
+    notices: [
+      ...runNotices([...before.coverage.rehearsals, ...after.coverage.rehearsals]),
+      ...mergeNotices(before.coverage.mapNotices, after.coverage.mapNotices),
+    ],
   };
 }

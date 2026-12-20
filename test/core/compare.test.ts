@@ -232,8 +232,92 @@ describe("compareCoverage", () => {
     expect(page).toContain("Coverage comparison");
     expect(page).toContain("Capability break");
     expect(page).toContain("verified → failed");
+    expect(page).toContain('<span class="st failed">Newly covered</span>');
+    expect(page).toContain('<div class="partial"><dt>Newly covered</dt><dd>1</dd>');
     expect(page).not.toContain("<script");
     const better = compareCoverage(after, before);
     expect(renderCompare({ comparison: better, version: "1" })).toContain("Fixed");
+  });
+});
+
+function combine(shared: CoverageSide, other: CoverageSide): CoverageSide {
+  const coverage = computeCoverage(map, [
+    ...shared.coverage.rehearsals,
+    ...other.coverage.rehearsals,
+  ]);
+  if (!coverage.ok) throw new Error("fixture");
+  return { ...other, coverage };
+}
+
+describe("partial map comparisons", () => {
+  it("counts only fresh evidence as a re-test and never adds new coverage to Fixed", () => {
+    const shared = side("existing", [
+      ["stuck", fails("product")],
+      ["ok", verified],
+      ["help", configured],
+      ["minor", verified],
+      ["idle", untested],
+    ]);
+    const older = side("older", [["fix", fails("product")]]);
+    const newer = side("newer", [
+      ["fix", verified],
+      ["minor", verified],
+      ["new", verified],
+      ["help", untested],
+    ]);
+    const comparison = compareCoverage(combine(shared, older), combine(shared, newer));
+    expect(comparison.capability_counts).toMatchObject({
+      carried_over: 3,
+      still_passing: 1,
+      still_failing: 0,
+      fixed: 1,
+      newly_covered: 1,
+    });
+    const byId = Object.fromEntries(comparison.capabilities.map((x) => [x.capability.id, x.trend]));
+    expect(byId).toMatchObject({
+      ok: "carried_over",
+      stuck: "carried_over",
+      help: "carried_over",
+      idle: "untested",
+      minor: "still_passing",
+    });
+    const page = renderCompare({ comparison, version: "1" });
+    expect(page).toContain("<dt>Fixed</dt><dd>1</dd>");
+    expect(page).toContain("<dt>Newly covered</dt><dd>1</dd>");
+    expect(page).toContain("<dt>Carried over</dt><dd>3</dd>");
+    expect(page).toContain("3 not re-tested");
+    expect(page).toContain('<span class="st verified">Newly covered</span>');
+  });
+
+  it("reports a drop to partial even with shared proof, but never rewards an omitted failure", () => {
+    const shared = side("existing", [
+      ["ok", verified],
+      ["stuck", verified],
+    ]);
+    const older = side("older", [
+      ["ok", verified],
+      ["stuck", fails("product")],
+    ]);
+    const newer = side("newer", [["ok", untested]]);
+    const comparison = compareCoverage(combine(shared, older), combine(shared, newer));
+    expect(comparison.capabilities.find((x) => x.capability.id === "ok")).toMatchObject({
+      before: "verified",
+      after: "partial",
+      trend: "regressed",
+    });
+    expect(comparison.capabilities.find((x) => x.capability.id === "stuck")).toMatchObject({
+      before: "failed",
+      after: "verified",
+      trend: "carried_over",
+    });
+    expect(comparison.regressions).toBe(1);
+    expect(comparison.capability_counts.fixed).toBe(0);
+  });
+
+  it("links current reports only and encodes each path segment", () => {
+    const comparison = compareRehearsals({ ...before, report: "../old run/report.html" }, after);
+    const page = renderCompare({ comparison, version: "1" });
+    expect(page).toContain('<a href="../old%20run/report.html">a</a>');
+    expect(page).toContain("<li>b</li>");
   });
 });

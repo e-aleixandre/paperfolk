@@ -19,6 +19,8 @@ export type ReportModel = {
   readonly notices: ReadonlyArray<string>;
   /** Relative path from the report's folder to the rehearsal folder ("" when the same). */
   readonly base: string;
+  /** When set, the report travels alone; do not link to local evidence files. */
+  readonly images?: ReadonlyMap<string, string>;
   readonly version: string;
 };
 
@@ -88,16 +90,23 @@ export function worst(verdicts: ReadonlyArray<Verdict>): Verdict {
 const basename = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 // Full labels in the findings list; short ones under each promise.
-function evidenceLink(e: Evidence, base: string, short = false): Html {
+function evidenceLink(e: Evidence, { base, images }: ReportModel, short = false): Html {
   switch (e.type) {
-    case "screenshot":
-      return html`<a href="${hrefTo(base, e.path)}">${short ? basename(e.path) : `screenshot ${e.path}`}</a>`;
+    case "screenshot": {
+      const label = short ? basename(e.path) : `screenshot ${e.path}`;
+      if (!images) return html`<a href="${hrefTo(base, e.path)}">${label}</a>`;
+      const src = images.get(e.path);
+      if (!src) throw new Error(`Missing embedded screenshot: ${e.path}`);
+      return html`<details class="shot"><summary><img src="${src}" alt="Screenshot: ${basename(e.path)}"><span>${label}</span></summary></details>`;
+    }
     case "snapshot": {
       const label = e.field === undefined || short ? e.tag : `${e.tag} · ${e.field}`;
+      if (images) return html`<code>state ${label}</code>`;
       return html`<a href="${hrefTo(base, `snapshots/${e.tag}.json`)}">state ${label}</a>`;
     }
     case "diff": {
       const label = `${e.from} → ${e.to}${e.change === undefined || short ? "" : ` · ${e.change}`}`;
+      if (images) return html`<code>diff ${label}</code>`;
       return html`<a href="${hrefTo(base, `snapshots/diff-${e.from}-${e.to}.txt`)}">diff ${label}</a>`;
     }
     case "code":
@@ -122,12 +131,12 @@ function reasons(sheet: EvaluatedSheet): Html {
   return html`${group(blockers, "Decides")}${group(insufficient, insufficientLabel)}${cond}`;
 }
 
-function promises(sheet: EvaluatedSheet, base: string): Html {
+function promises(sheet: EvaluatedSheet, model: ReportModel): Html {
   const rows = sheet.outcomes.map(({ promise, record }) => {
     const ev =
       record.state === "untested"
         ? EMPTY
-        : html`<span class="ev">${record.evidence.map((e) => evidenceLink(e, base, true))}</span>`;
+        : html`<div class="ev">${record.evidence.map((e) => evidenceLink(e, model, true))}</div>`;
     const crit = promise.critical ? html`<span class="crit">Critical</span>` : EMPTY;
     const tag =
       record.state === "after_intervention"
@@ -154,7 +163,7 @@ function fixes(sheet: EvaluatedSheet): Html {
 
 // The index is local to this document. Never turn a customer-supplied ID into
 // a selector. Native radio buttons keep the list keyboard-accessible offline.
-function customer(entry: EvaluatedSheet, base: string, index: number, active: number): Html {
+function customer(entry: EvaluatedSheet, model: ReportModel, index: number, active: number): Html {
   const { sheet, computed, outcomes } = entry;
   const count = outcomes.length;
   const selected = index === active ? html` checked` : EMPTY;
@@ -167,21 +176,21 @@ function customer(entry: EvaluatedSheet, base: string, index: number, active: nu
 <section class="record"><div class="profile">${sheet.id} · ${sheet.profile}</div>
 <h3>${sheet.customer}</h3><p>${entry.report.summary}</p>${reasons(entry)}
 <div class="remedy"><h4>What to fix</h4>${fixes(entry)}</div></section>
-${promises(entry, base)}</div></div>`;
+${promises(entry, model)}</div></div>`;
 }
 
 function customers(model: ReportModel, selected: number): Html {
   const count = model.sheets.length;
-  const rows = model.sheets.map((entry, i) => customer(entry, model.base, i, selected));
+  const rows = model.sheets.map((entry, i) => customer(entry, model, i, selected));
   return html`<section id="customers" aria-label="Customer verdicts">
 <div class="cases" role="radiogroup" aria-labelledby="directory-title" style="--count:${count}">
 <div class="rubric directory"><h2 id="directory-title">Customer</h2><span>Computed verdict</span></div>
 ${rows}<p class="hint">Select a customer to inspect the verdict.</p></div></section>`;
 }
 
-function finding(h: Report["findings"][number], n: number, base: string): Html {
+function finding(h: Report["findings"][number], n: number, model: ReportModel): Html {
   const tag = h.after_intervention ? html`<span class="tag">AFTER INTERVENTION</span>` : EMPTY;
-  const ev = h.evidence.map((e) => evidenceLink(e, base));
+  const ev = h.evidence.map((e) => evidenceLink(e, model));
   return html`<li><span class="num">${n}</span><div><strong>${h.title}</strong><span class="sub">${h.sheet} · ${AREA_LABEL[h.area]}${h.promise === undefined ? "" : ` · ${h.promise}`}</span>${tag}<div class="ev">${ev}</div></div></li>`;
 }
 
@@ -194,8 +203,8 @@ function findings(model: ReportModel): Html {
   }
   const blockers = list.filter((h) => h.severity === "blocker");
   const frictions = list.filter((h) => h.severity === "friction");
-  const shown = blockers.map((h, i) => finding(h, i + 1, model.base));
-  const folded = frictions.map((h, i) => finding(h, blockers.length + i + 1, model.base));
+  const shown = blockers.map((h, i) => finding(h, i + 1, model));
+  const folded = frictions.map((h, i) => finding(h, blockers.length + i + 1, model));
   const top =
     blockers.length === 0
       ? html`<p class="empty">No finding blocks a promise.</p>`
@@ -270,7 +279,7 @@ function summary(model: ReportModel, verdicts: Verdict[], overall: Verdict): Htm
 <div class="heading"><div><div class="kicker">${verdicts.length} ${plural(verdicts.length, "customer", "customers")} · Computed verdict</div><h1>Launch Report</h1><p class="lead">${headline(verdicts)}</p></div>
 <div class="seal"><span class="stamp large ${overall}">${VERDICT_LABEL[overall]}</span><span><b>Sealed</b> ${sealed}</span></div></div>
 <dl class="figures verdicts">${figures}</dl>
-</section>${first(model)}${notices("Integrity notices", model.notices)}`;
+</section>${first(model)}${notices(model.notices)}`;
 }
 
 function footer(model: ReportModel): Html {
@@ -285,6 +294,7 @@ export function renderReport(model: ReportModel): string {
   const overall = worst(verdicts);
   return documentPage({
     title: "Launch Report",
+    embedded: Boolean(model.images?.size),
     file: "report.html",
     product: model.rehearsal.product.name,
     revision: model.rehearsal.product.revision,

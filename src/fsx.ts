@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 
@@ -37,35 +37,6 @@ export function within(root: string, path: string): boolean {
   } catch {
     return false;
   }
-}
-
-// Signatures checked on the first 12 bytes; WebP is RIFF….WEBP.
-const IMAGE_SIGNATURES: ReadonlyArray<ReadonlyArray<readonly [number, string]>> = [
-  [[0, "\x89PNG\r\n\x1a\n"]],
-  [[0, "\xff\xd8\xff"]],
-  [[0, "GIF87a"]],
-  [[0, "GIF89a"]],
-  [
-    [0, "RIFF"],
-    [8, "WEBP"],
-  ],
-];
-
-/** A regular file inside `root` that starts like a PNG, JPEG, GIF or WebP. */
-export function isImageInside(root: string, rel: string): boolean {
-  if (!isRegularInside(root, rel)) return false;
-  const head = Buffer.alloc(12);
-  const fd = openSync(join(root, rel), "r");
-  let read = 0;
-  try {
-    read = readSync(fd, head, 0, 12, 0);
-  } finally {
-    closeSync(fd);
-  }
-  const text = head.subarray(0, read).toString("latin1");
-  return (
-    read === 12 && IMAGE_SIGNATURES.some((sig) => sig.every(([at, s]) => text.startsWith(s, at)))
-  );
 }
 
 /** Whether `rel` is a regular, non-symlinked file inside `root` (sync, for the judge). */

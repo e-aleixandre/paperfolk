@@ -21,8 +21,23 @@ function isHtml(part: Part): part is Html {
   return typeof part === "object" && !Array.isArray(part);
 }
 
+// Web routes are evidence, not disk paths. Only redact known filesystem
+// roots, including relative paths that climb out through the machine root.
+const LOCAL_PATH =
+  /(?<=^|[\s([{:=<>"'`])(?:file:\/\/\/|[a-z]:[/\\]|\\\\|(?:\/|(?:\.\.\/)+)(?:home|Users|private|var|tmp|opt|srv|etc|usr|root|mnt|Volumes|nix|run|workspaces?)\/)[^\s,;()\]}<>"'`]+(?<![.:!?…])/gi;
+
+export function publicText(text: string): string {
+  return text.replace(LOCAL_PATH, "[local path]");
+}
+
+/** A path relative to the output can still expose a user's home directory. */
+export function runLabel(name: string): string {
+  const path = name.replaceAll("\\", "/");
+  return publicText(path) === path ? path : path.slice(path.lastIndexOf("/") + 1);
+}
+
 function render(part: Part): string {
-  if (typeof part === "string") return escapeHtml(part);
+  if (typeof part === "string") return escapeHtml(publicText(part));
   if (typeof part === "number") return escapeHtml(String(part));
   if (isHtml(part)) return part.html;
   return part.map((item) => item.html).join("");
@@ -49,4 +64,12 @@ export const trusted = (markup: string): Html => ({ html: markup });
 export function hrefTo(base: string, path: string): string {
   const segments = [...base.split("/"), ...path.split("/")].filter((s) => s !== "" && s !== ".");
   return segments.map((s) => (s === ".." ? s : encodeURIComponent(s))).join("/");
+}
+
+/** Only link to reports the shell found current, never the source folder. */
+export function reportLink(name: string, report: string | null): Html {
+  const label = runLabel(name).replace(/^(?:\.\.\/)+/, "");
+  return report === null || publicText(report) !== report
+    ? html`${label}`
+    : html`<a href="${hrefTo("", report)}">${label}</a>`;
 }

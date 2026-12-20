@@ -7,8 +7,8 @@ import type {
   Side,
 } from "./compare.js";
 import { STATE_LABEL } from "./coverage-html.js";
-import { type Html, html } from "./html.js";
-import { documentPage, notices } from "./report-frame.js";
+import { EMPTY, type Html, html, reportLink } from "./html.js";
+import { documentPage, notices, revisionLabel } from "./report-frame.js";
 
 // compare.html: one page with what moved between two runs, worst news first.
 // Same frame, palette and escaping as report.html; no script, no network.
@@ -17,6 +17,7 @@ type Trend = PromiseTrend | CapabilityTrend;
 
 type Row = {
   readonly trend: Trend;
+  readonly tone?: string;
   readonly title: string;
   readonly detail: string;
   readonly critical: boolean;
@@ -30,6 +31,7 @@ export type CompareModel = {
 export const TREND_LABEL: Readonly<Record<Trend, string>> = {
   regressed: "Regressed",
   fixed: "Fixed",
+  carried_over: "Carried over",
   newly_covered: "Newly covered",
   still_failing: "Still failing",
   still_passing: "Still passing",
@@ -43,7 +45,8 @@ export const TREND_LABEL: Readonly<Record<Trend, string>> = {
 const TONE: Readonly<Record<Trend, string>> = {
   regressed: "failed",
   fixed: "verified",
-  newly_covered: "verified",
+  carried_over: "untested",
+  newly_covered: "partial",
   still_failing: "failed",
   still_passing: "verified",
   unchanged: "untested",
@@ -62,6 +65,7 @@ const GROUPS: ReadonlyArray<Trend> = [
   "removed",
   "other",
   "untested",
+  "carried_over",
 ];
 
 const LEVEL_LABEL: Readonly<Record<PromiseLevel, string>> = {
@@ -115,6 +119,7 @@ function coverageRows(c: CoverageComparison): Row[] {
     .filter((x) => !QUIET.has(x.trend) && !(x.trend === "untested" && UNCOVERED.has(x.before)))
     .map((x) => ({
       trend: x.trend,
+      tone: x.trend === "newly_covered" ? x.after : TONE[x.trend],
       title: x.capability.title,
       detail: `${x.capability.id} · ${arrow(STATE_LABEL[x.before].toLowerCase(), STATE_LABEL[x.after].toLowerCase())}`,
       critical: x.capability.critical,
@@ -131,7 +136,7 @@ function figures(c: RehearsalComparison | CoverageComparison): Html {
     return html`${figure("Regressed", c.regressions, "failed")}${figure("Fixed", n.fixed, "verified")}${figure("Still failing", n.still_failing, "failed")}${figure("Still passing", n.still_passing, "untested")}`;
   }
   const n = c.capability_counts;
-  return html`${figure("Regressed", n.regressed, "failed")}${figure("Fixed", n.fixed + n.newly_covered, "verified")}${figure("Still failing", n.still_failing, "failed")}${figure("Still passing", n.still_passing, "untested")}`;
+  return html`${figure("Regressed", n.regressed, "failed")}${figure("Fixed", n.fixed, "verified")}${figure("Newly covered", n.newly_covered, TONE.newly_covered)}${figure("Still failing", n.still_failing, "failed")}${figure("Still passing", n.still_passing, "untested")}${figure("Carried over", n.carried_over, "untested")}`;
 }
 
 function lead(regressions: number, rows: ReadonlyArray<Row>): string {
@@ -144,7 +149,10 @@ function lead(regressions: number, rows: ReadonlyArray<Row>): string {
 }
 
 function runCard(label: string, side: Side): Html {
-  return html`<section><div class="kicker">${label}</div><h3>${side.name}</h3><p class="none"><code>${side.revision}</code></p></section>`;
+  const runs = side.runs ?? [{ name: side.name, report: null }];
+  return html`<section><div class="kicker">${label}</div>
+<ul class="runs">${runs.map((r) => html`<li>${reportLink(r.name, r.report)}</li>`)}</ul>
+<p class="none"><code>${revisionLabel(side.revision)}</code></p></section>`;
 }
 
 function group(trend: Trend, rows: ReadonlyArray<Row>): Html {
@@ -152,8 +160,11 @@ function group(trend: Trend, rows: ReadonlyArray<Row>): Html {
   if (mine.length === 0) return html``;
   const items = mine.map(
     (r) =>
-      html`<li><span class="st ${TONE[trend]}">${TREND_LABEL[trend]}</span><div><strong>${r.title}</strong><small>${r.detail}${r.critical ? " · critical" : ""}</small></div></li>`,
+      html`<li><span class="st ${r.tone ?? TONE[trend]}">${TREND_LABEL[trend]}</span><div><strong>${r.title}</strong><small>${r.detail}${r.critical ? " · critical" : ""}</small></div></li>`,
   );
+  if (trend === "carried_over") {
+    return html`<section class="block"><details class="folded carried"><summary>Carried over · ${mine.length} not re-tested</summary><ol class="changes">${items}</ol></details></section>`;
+  }
   return html`<section class="block"><h2>${TREND_LABEL[trend]} · ${mine.length}</h2><ol class="changes">${items}</ol></section>`;
 }
 
@@ -164,17 +175,21 @@ export function renderCompare({ comparison, version }: CompareModel): string {
   const { before, after } = comparison;
   const revision =
     before.revision === after.revision ? after.revision : `${before.revision} → ${after.revision}`;
+  const key =
+    comparison.kind === "coverage" && comparison.capability_counts.carried_over > 0
+      ? html`<p class="key">Carried over means the evidence comes only from earlier runs. These capabilities were not re-tested.</p>`
+      : EMPTY;
   const overview = html`<section class="overview">
 <div class="heading"><div><div class="kicker">${comparison.kind === "rehearsal" ? "Rehearsal" : "Coverage"} comparison</div>
 <h1>Run Comparison</h1><p class="lead">${lead(comparison.regressions, rows)}</p></div></div>
-<dl class="figures" aria-label="${lead(comparison.regressions, rows)}">${figures(comparison)}</dl></section>
+<dl class="figures" aria-label="${lead(comparison.regressions, rows)}">${figures(comparison)}</dl>${key}</section>
 <div class="pair">${runCard("Before", before)}${runCard("After", after)}</div>`;
   return documentPage({
     title: "Run Comparison",
     file: "compare.html",
     product: comparison.product,
     revision,
-    content: html`${overview}${notices("Notices", comparison.notices)}${GROUPS.map((t) => group(t, rows))}`,
+    content: html`${overview}${notices(comparison.notices)}${GROUPS.map((t) => group(t, rows))}`,
     footer: html`<p>Generated by Paperfolk ${version} with <code>paperfolk compare</code>, re-judging both ${what} with the rules of <code>paperfolk ${comparison.kind === "rehearsal" ? "check" : "coverage"}</code>.</p>
 <p>A regression is a state that got worse between the runs. It says nothing about why.</p>`,
   });

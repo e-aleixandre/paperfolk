@@ -1,6 +1,6 @@
 {
   "name": "paperfolk",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0",
   "description": "Pre-launch dress rehearsal: a thin deterministic CLI plus an agent-agnostic skill that turns a rehearsal into a one-page launch report per customer.",
   "homepage": "https://paperfolk.dev",
   "repository": {
@@ -15,7 +15,6 @@
     "testing",
     "pre-launch",
     "ai-agents",
-    "playwright",
     "rehearsal",
     "cli"
   ],

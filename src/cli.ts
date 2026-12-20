@@ -26,7 +26,8 @@ Usage:
   paperfolk snapshot <tag> [--dir <dir>] [--diff <prior-tag>] [--after-intervention]
                                                   read the state (read-only) and compare it
   paperfolk check [--dir <dir>] [--json]          judge report.json and compute the verdict
-  paperfolk report [--dir <dir>] [--out <file>]   render report.html (1 page)
+  paperfolk report [--dir <dir>] [--out <file>] [--embed]
+                                                  render report.html (--embed inlines screenshots)
   paperfolk coverage --map <map.yaml> --runs <dir1,dir2,...> [--out <file>] [--json]
                                                   add up several rehearsals against the map: coverage.html
   paperfolk compare --before <dir> --after <dir> [--out <file>] [--json]
@@ -137,11 +138,11 @@ async function dispatch(command: string, args: string[], io: Io): Promise<number
     case "report": {
       const { values, positionals } = parseArgs({
         ...parse,
-        options: { ...DIR, out: { type: "string" } },
+        options: { ...DIR, out: { type: "string" }, embed: { type: "boolean", default: false } },
       });
       expect(positionals, 0);
       const out = values.out === undefined ? undefined : at(values.out);
-      return reportCommand({ dir: at(values.dir), out }, io);
+      return reportCommand({ dir: at(values.dir), out, embed: values.embed }, io);
     }
     case "coverage":
       return coverage(args, io);

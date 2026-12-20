@@ -3,11 +3,11 @@ import { join, relative, resolve } from "node:path";
 import type { CheckResult, EvidenceProbe, SnapshotInfo } from "../core/check.js";
 import { checkReport } from "../core/check.js";
 import { betsNotice } from "../core/integrity.js";
-import { formatProblem, parseWith } from "../core/issues.js";
+import { formatProblem, type Problem, parseWith } from "../core/issues.js";
 import { type Rehearsal, SnapshotFileSchema } from "../core/schemas.js";
+import { nameProblems, scanFile } from "../core/secrets.js";
 import {
   assertPlainDir,
-  isImageInside,
   isRegularInside,
   readInside,
   readTextInsideSync,
@@ -15,31 +15,36 @@ import {
   within,
 } from "../fsx.js";
 import { checkoutNotices, reposOf } from "../git.js";
+import { isImageInside } from "../images.js";
 import { EXIT, type Io } from "../io.js";
-import { currentManifest, type LoadedRehearsal, loadJson, loadRehearsal } from "../load.js";
+import {
+  currentManifest,
+  type LoadedRehearsal,
+  loadJson,
+  loadRehearsal,
+  parseJson,
+  sheetFiles,
+} from "../load.js";
 
 // paperfolk check: loads the rehearsal, gives the pure judge (core/check.ts)
 // a read-only view of the disk, and prints its decision. Shared with report,
 // which refuses to render a report that does not pass.
 
-async function loadSnapshots(dir: string): Promise<SnapshotInfo[]> {
-  if (!(await assertPlainDir(join(dir, "snapshots"), "snapshots/"))) return [];
-  const names = (await readdir(join(dir, "snapshots")))
-    .filter((name) => name.endsWith(".json") && !name.startsWith("diff-"))
-    .sort();
-  const out: SnapshotInfo[] = [];
-  for (const name of names) {
-    const rel = `snapshots/${name}`;
-    const parsed = parseWith(SnapshotFileSchema, await loadJson(dir, rel), rel);
-    if (!parsed.ok) throw new UsageError(parsed.problems.map(formatProblem));
-    if (`${parsed.value.tag}.json` !== name)
-      throw new UsageError([`${rel}: its tag is ${parsed.value.tag}`]);
-    out.push(parsed.value);
+function snapshot(raw: Buffer, rel: string): SnapshotInfo {
+  const parsed = parseWith(SnapshotFileSchema, parseJson(raw, rel), rel);
+  if (!parsed.ok) throw new UsageError(parsed.problems.map(formatProblem));
+  if (`snapshots/${parsed.value.tag}.json` !== rel) {
+    throw new UsageError([`${rel}: its tag is ${parsed.value.tag}`]);
   }
-  return out;
+  return parsed.value;
 }
 
-function makeProbe(dir: string, rehearsal: Rehearsal, snapshots: SnapshotInfo[]): EvidenceProbe {
+function makeProbe(
+  dir: string,
+  rehearsal: Rehearsal,
+  snapshots: SnapshotInfo[],
+  image: EvidenceProbe["image"],
+): EvidenceProbe {
   for (const { name, path } of reposOf(rehearsal)) {
     if (within(dir, resolve(dir, path))) {
       throw new UsageError([
@@ -48,7 +53,7 @@ function makeProbe(dir: string, rehearsal: Rehearsal, snapshots: SnapshotInfo[])
     }
   }
   return {
-    image: (path) => isImageInside(dir, path),
+    image,
     // Code inside the rehearsal folder (when it lives in the repo) is not product code.
     codeLines: (declared, path) => {
       const repo = resolve(dir, declared);
@@ -68,18 +73,70 @@ export async function integrityNotices(dir: string, rehearsal: Rehearsal): Promi
   return [...(notice === null ? [] : [notice]), ...checkoutNotices(dir, rehearsal)];
 }
 
+// Every file under `folder`, subfolders included. A symlink is listed as a
+// file, so reading it is refused instead of followed.
+async function filesUnder(dir: string, folder: string): Promise<string[]> {
+  if (!(await assertPlainDir(join(dir, folder), `${folder}/`))) return [];
+  const entries = await readdir(join(dir, folder), { withFileTypes: true });
+  const found: string[] = [];
+  for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const rel = `${folder}/${entry.name}`;
+    if (entry.isDirectory()) found.push(...(await filesUnder(dir, rel)));
+    else found.push(rel);
+  }
+  return found;
+}
+
+const isSnapshotJson = (rel: string): boolean =>
+  rel.startsWith("snapshots/") &&
+  !rel.startsWith("snapshots/diff-") &&
+  rel.split("/").length === 2 &&
+  rel.endsWith(".json");
+
+// Scan every file that can reach the report before parsing any of them: a
+// parse error could quote a credential. Keep the scanned JSON bytes
+// for parsing so large snapshots do not have to be read again.
+async function loadRecords(dir: string) {
+  const files = [
+    "rehearsal.yaml",
+    ...(await sheetFiles(dir)),
+    "report.json",
+    ...(await filesUnder(dir, "snapshots")),
+    ...(await filesUnder(dir, "diaries")),
+  ];
+  const problems: Problem[] = [];
+  const pending: Array<{ rel: string; raw: Buffer }> = [];
+  for (const rel of files) {
+    const named = nameProblems(rel);
+    problems.push(...named);
+    if (named.length) continue;
+    const raw = await readInside(dir, rel);
+    if (raw === null) continue;
+    problems.push(...scanFile(raw, rel));
+    if (rel === "report.json" || isSnapshotJson(rel)) pending.push({ rel, raw });
+  }
+  if (problems.length > 0) throw new UsageError(problems.map(formatProblem));
+  const snapshots = pending
+    .filter(({ rel }) => rel !== "report.json")
+    .map(({ rel, raw }) => snapshot(raw, rel));
+  const found = pending.find(({ rel }) => rel === "report.json");
+  return { report: found ? parseJson(found.raw, "report.json") : null, snapshots };
+}
+
 export async function runCheck(
   dir: string,
+  image: EvidenceProbe["image"] = (path) => isImageInside(dir, path),
 ): Promise<{ loaded: LoadedRehearsal; result: CheckResult }> {
+  const { report, snapshots } = await loadRecords(dir);
   const loaded = await loadRehearsal(dir);
   const { rehearsal, sheets } = loaded;
   const result = checkReport({
     rehearsal,
     sheets,
     seal: await loadJson(dir, "seal.json"),
-    report: await loadJson(dir, "report.json"),
+    report,
     manifest: await currentManifest(dir),
-    probe: makeProbe(dir, rehearsal, await loadSnapshots(dir)),
+    probe: makeProbe(dir, rehearsal, snapshots, image),
     notices: await integrityNotices(dir, rehearsal),
   });
   return { loaded, result };

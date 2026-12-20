@@ -127,8 +127,8 @@ export const EvidenceSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("screenshot"),
     path: RelativePathSchema.regex(
-      /^screenshots\/.+\.(?:png|jpe?g|webp|gif)$/i,
-      "a screenshot lives in screenshots/ and is an image (.png, .jpg, .webp or .gif)",
+      /^screenshots\/.+\.(?:png|jpe?g|webp|gif|svg)$/i,
+      "a screenshot lives in screenshots/ and is an image (.png, .jpg, .jpeg, .webp, .gif or .svg)",
     ),
     note: Text.optional(),
   }),

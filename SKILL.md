@@ -315,13 +315,49 @@ permission, a reload or double submit), a single act (empty `day_2`) and `S_0 â†
 reads **only the branch diff** and the code it touches. `bets.md` is optional. When you
 present the report, say it covers that feature, never "the product is ready".
 
-**Full product** (several batches). Write `map.yaml` (`paperfolk init --map`) with the
-product's capabilities and review it with the owner before starting; each batch is a regular
-rehearsal folder whose promises cite their `capability`. After each batch,
-`paperfolk coverage --map map.yaml --runs <batches>` shows what's missing: propose the next
-batch from the critical gaps. To show progress between two dated runs, use
-`paperfolk compare --before <dir> --after <dir> --out compare.html` (add `--map` and comma-separated
-folders for coverage runs); exit 1 means something regressed (a worse verdict or state, or a verified critical capability no longer tried); exit 2 means the runs are of different products or invalid.
+**Full product** (several waves). Generate a map once with `paperfolk init --map`, review it
+with the owner and keep `map.yaml` at the project root. Split the product into domain waves
+(e.g. onboarding, floor, stock). Give each its own folder, 1â€“3 sheets and a `capability`
+from the same map on each promise. Keep IDs stable. After each wave, run
+`paperfolk coverage --map map.yaml --runs onboarding,floor,stock` with the completed folders
+and propose the next wave from the critical gaps.
+
+After fixes, keep the baseline intact. Re-run changed domains in **new folders**:
+
+```bash
+paperfolk compare --map map.yaml --before onboarding,floor,stock \
+  --after onboarding,floor-next,stock --out compare.html
+```
+
+Evidence only from the same resolved folders is `carried_over`, not a fresh pass. Report
+`still_passing` separately. **Fixed** excludes `newly_covered`. Keep unchanged waves in both
+sets: losing all proof of a verified critical capability is a regression. Exit 1 means a
+regression; 2 means invalid input. Without `--map`, compare two individual folders.
+Run `report` in each wave first so the comparison links to current customer verdicts.
+
+**Fast, READ ONLY `snapshot.sh` readers.** Select just the test accounts and fields needed,
+including hidden records. Use stable IDs, deterministic ordering, read-only credentials and
+short timeouts. Emit one JSON document, no secrets. Examples:
+
+- Postgres: use `snapshot.example.sh` with a SELECT-only role, `BEGIN TRANSACTION READ ONLY`
+  and indexed filters. Aggregate by business entity, not one query per record.
+- SQLite: `sqlite3 -readonly -json "$DB_PATH" 'SELECT id, status FROM orders ORDER BY id'`
+  piped to `jq -s '{orders: (.[0] // [])}'` handles an empty result.
+- HTTP: in Bash with `set -euo pipefail`, GET only:
+  `curl -fsS --max-time 10 "$STATE_URL" | jq -e '{orders: [.orders[] | {id, status}]}'`.
+  A public endpoint may not show hidden rows. Never put tokens in URLs.
+
+Before the rehearsal, confirm a known UI change appears in the diff. For `mutates_state`,
+cite the changed path or a snapshot field that differs from the first read. Fix the reader
+before sealing; do not change it between cited snapshots. `no_reader` is a visible exception
+for genuinely inaccessible state, not a way to turn a failed write into a pass.
+
+**Sharing.** `paperfolk report --embed` inlines local screenshots (PNG, JPEG, GIF, WebP,
+static SVG; 8 MiB each, 32 MiB total) instead of linking them. Diff and snapshot citations
+stay as text. `check` blocks likely credentials in `report.json`, `rehearsal.yaml`, sheet
+YAML files and all files under `diaries/` and `snapshots/` (including text diffs). Redact
+the indicated file and line. Review screenshots manually: the guard does not inspect them
+or catch every secret.
 
 ## Per-harness adaptation
 

@@ -1,5 +1,6 @@
 import type { EvaluatedSheet } from "./check.js";
 import type { Problem } from "./issues.js";
+import { runNotices } from "./notices.js";
 import type { Capability, ProductMap, PromiseRecord } from "./schemas.js";
 
 // paperfolk coverage: how much of the product several rehearsals tried and
@@ -55,6 +56,7 @@ export type Coverage =
       readonly capabilities: ReadonlyArray<CapabilityCoverage>;
       readonly summary: CoverageSummary;
       readonly notices: ReadonlyArray<string>;
+      readonly mapNotices: ReadonlyArray<string>;
     };
 
 export const CAPABILITY_STATES: ReadonlyArray<CapabilityState> = [
@@ -116,7 +118,7 @@ function noticesOf(
   capabilities: ReadonlyArray<CapabilityCoverage>,
   unlinked: number,
 ): string[] {
-  const out: string[] = runs.flatMap((r) => r.notices.map((n) => `${r.name}: ${n}`));
+  const out: string[] = [];
   const revisions = [...new Set(runs.map((r) => r.revision))];
   if (revisions.length > 1) {
     out.push(`the rehearsals are not of the same revision (${revisions.join(", ")})`);
@@ -164,8 +166,9 @@ export function computeCoverage(map: ProductMap, runs: ReadonlyArray<RehearsalRu
     covered: capabilities.filter((c) => COVERED.has(c.state)).length,
     byState,
   };
-  const notices = noticesOf(map, runs, capabilities, unlinked);
-  return { ok: true, map, rehearsals: runs, capabilities, summary, notices };
+  const mapNotices = noticesOf(map, runs, capabilities, unlinked);
+  const notices = [...runNotices(runs), ...mapNotices];
+  return { ok: true, map, rehearsals: runs, capabilities, summary, notices, mapNotices };
 }
 
 /**

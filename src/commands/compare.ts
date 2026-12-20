@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { basename, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import {
   type CoverageSide,
   compareCoverage,
@@ -12,8 +12,7 @@ import { formatProblem } from "../core/issues.js";
 import type { ProductMap } from "../core/schemas.js";
 import { codeOf, UsageError, writeAtomic } from "../fsx.js";
 import { EXIT, type Io, VERSION } from "../io.js";
-import { runCheck } from "./check.js";
-import { loadMap, loadRun, uniqueRuns } from "./coverage.js";
+import { loadMap, loadRun, runName, uniqueRuns } from "./coverage.js";
 
 // paperfolk compare: re-judges both runs with the rules of check (or
 // coverage, with --map), never trusting a report.html on disk, and says what
@@ -33,33 +32,9 @@ const split = (list: string): string[] =>
     .map((item) => item.trim())
     .filter((item) => item !== "");
 
-async function rehearsalSide(path: string, io: Io) {
+function rehearsalSide(path: string, out: string, io: Io) {
   const dir = resolve(io.cwd, path);
-  const shown = relative(io.cwd, dir) || basename(dir);
-  let checked: Awaited<ReturnType<typeof runCheck>>;
-  try {
-    checked = await runCheck(dir);
-  } catch (error) {
-    if (!(error instanceof UsageError)) throw error;
-    throw new UsageError([
-      `${shown}: the rehearsal does not pass paperfolk check`,
-      ...error.lines.map((l) => `  ${l}`),
-    ]);
-  }
-  if (!checked.result.ok) {
-    throw new UsageError([
-      `${shown}: invalid report (${checked.result.problems.length} problem(s)); fix it with paperfolk check`,
-      ...checked.result.problems.map((p) => `  ${formatProblem(p)}`),
-    ]);
-  }
-  const { revision, name: product } = checked.loaded.rehearsal.product;
-  return {
-    name: shown,
-    product,
-    revision,
-    sheets: checked.result.sheets,
-    notices: checked.result.notices,
-  };
+  return loadRun(dir, runName(dir, out), out);
 }
 
 async function coverageSide(
@@ -67,10 +42,15 @@ async function coverageSide(
   map: ProductMap,
   out: string,
   io: Io,
+  cache: Map<string, RehearsalRun>,
 ): Promise<CoverageSide> {
   const rehearsals: RehearsalRun[] = [];
-  for (const run of uniqueRuns({ runs: split(list) }, io)) {
-    rehearsals.push(await loadRun(run.dir, run.shown, out));
+  const labels = new Set(Array.from(cache.values(), (r) => r.name));
+  for (const run of uniqueRuns({ runs: split(list) }, io, out, labels)) {
+    // Resolve aliases once and judge a shared folder only once, on both sides.
+    const loaded = cache.get(run.real) ?? (await loadRun(run.dir, run.shown, out));
+    cache.set(run.real, loaded);
+    rehearsals.push(loaded);
   }
   const result = computeCoverage(map, rehearsals);
   if (!result.ok) {
@@ -118,7 +98,7 @@ export async function compareCommand(args: CompareArgs, io: Io): Promise<number>
   sameRuns(before ?? [], after ?? [], io);
   const comparison =
     args.map === undefined
-      ? await compareFolders(args, io)
+      ? await compareFolders(args, target, io)
       : await compareMapped(args, args.map, target, io);
   for (const notice of comparison.notices) io.err(`notice: ${notice}`);
   if (out !== undefined) await write(out, renderCompare({ comparison, version: VERSION }));
@@ -131,9 +111,9 @@ export async function compareCommand(args: CompareArgs, io: Io): Promise<number>
   return comparison.regressions > 0 ? EXIT.doNotShip : EXIT.ok;
 }
 
-async function compareFolders(args: CompareArgs, io: Io) {
-  const before = await rehearsalSide(args.before, io);
-  const after = await rehearsalSide(args.after, io);
+async function compareFolders(args: CompareArgs, out: string, io: Io) {
+  const before = await rehearsalSide(args.before, out, io);
+  const after = await rehearsalSide(args.after, out, io);
   const mismatch = productMismatch(before, after);
   if (mismatch !== null) throw new UsageError([mismatch]);
   return compareRehearsals(before, after);
@@ -142,8 +122,9 @@ async function compareFolders(args: CompareArgs, io: Io) {
 async function compareMapped(args: CompareArgs, mapPath: string, out: string, io: Io) {
   const path = resolve(io.cwd, mapPath);
   const map = await loadMap(path, relative(io.cwd, path) || path);
-  const before = await coverageSide(args.before, map, out, io);
-  const after = await coverageSide(args.after, map, out, io);
+  const cache = new Map<string, RehearsalRun>();
+  const before = await coverageSide(args.before, map, out, io, cache);
+  const after = await coverageSide(args.after, map, out, io, cache);
   return compareCoverage(before, after);
 }
 
@@ -160,7 +141,7 @@ function summaryLines(
     }
   }
   for (const [trend, n] of Object.entries(counts)) {
-    if (n > 0) lines.push(`  ${trend.replace(/_/g, " ")}: ${n}`);
+    if (n > 0 || trend === "carried_over") lines.push(`  ${trend.replace(/_/g, " ")}: ${n}`);
   }
   if (c.kind === "coverage") {
     for (const x of c.capabilities.filter((y) => y.trend === "regressed")) {

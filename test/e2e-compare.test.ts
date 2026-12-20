@@ -1,4 +1,11 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -24,14 +31,20 @@ capabilities:
   - { id: menu.pdf, domain: Menu, title: Import a PDF menu, critical: false, testable: true }
 `;
 
-function rehearsed(regress: boolean, product = "MenuDeck"): string {
+function rehearsed(
+  regress: boolean,
+  product = "MenuDeck",
+  links = ["team.invite", "menu.sold-out"],
+): string {
   const dir = fixture("menudeck");
   const yaml = join(dir, "rehearsal.yaml");
   writeFileSync(yaml, readFileSync(yaml, "utf8").replace("name: MenuDeck", `name: ${product}`));
   const sheet = join(dir, "sheets/sheet-2.yaml");
-  const text = readFileSync(sheet, "utf8")
-    .replace("  - id: C2.team\n", "  - id: C2.team\n    capability: team.invite\n")
-    .replace("  - id: C2.sold-out\n", "  - id: C2.sold-out\n    capability: menu.sold-out\n");
+  let text = readFileSync(sheet, "utf8");
+  for (const [i, id] of ["C2.team", "C2.sold-out"].entries()) {
+    if (links[i])
+      text = text.replace(`  - id: ${id}\n`, `  - id: ${id}\n    capability: ${links[i]}\n`);
+  }
   writeFileSync(sheet, text);
   expect(paperfolk(dir, "seal").code).toBe(0);
   expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
@@ -162,4 +175,82 @@ describe("compare · coverage mode", () => {
     const sheetless = cmp("--before", "", "--after", regressed);
     expect(sheetless.code).toBe(2);
   });
+});
+
+describe("compare · partial waves", () => {
+  it("resolves folder aliases, separates new evidence and links only current reports", () => {
+    const folders = {
+      older: rehearsed(true, "MenuDeck", ["team.invite"]),
+      newer: rehearsed(false, "MenuDeck", ["team.invite", "menu.pdf"]),
+      shared: rehearsed(false, "MenuDeck", ["", "menu.sold-out"]),
+    };
+    for (const [name, dir] of Object.entries(folders)) {
+      symlinkSync(dir, join(base, name));
+      expect(paperfolk(dir, "report").code).toBe(0);
+    }
+    utimesSync(join(folders.older, "report.html"), 1, 1);
+    const args = [
+      "--before",
+      "older,shared",
+      "--after",
+      `${folders.shared},newer`,
+      "--out",
+      "partial.html",
+    ];
+    const run = cmp(...args);
+    expect(run.code, run.stderr).toBe(0);
+    expect(run.stdout).toContain("carried over: 1");
+    expect(run.stdout).not.toContain("still passing:");
+    expect(json(cmp(...args, "--json"))).toMatchObject({
+      capability_counts: { fixed: 1, newly_covered: 1, carried_over: 1, still_passing: 0 },
+      capabilities: [{ trend: "fixed" }, { trend: "carried_over" }, { trend: "newly_covered" }],
+    });
+    const page = readFileSync(join(base, "partial.html"), "utf8");
+    expect(page).toContain("<dt>Fixed</dt><dd>1</dd>");
+    expect(page).toContain("<dt>Carried over</dt><dd>1</dd>");
+    expect(page).toContain('<a href="shared/report.html">shared</a>');
+    expect(page).toContain('<a href="newer/report.html">newer</a>');
+    expect(page).not.toContain("older/report.html");
+    expect(page).toContain("3 runs: repository is not a git checkout");
+    const pair = paperfolk(
+      base,
+      "compare",
+      "--before",
+      "older",
+      "--after",
+      "newer",
+      "--out",
+      "pair.html",
+    );
+    expect(pair.code).toBe(0);
+    expect(readFileSync(join(base, "pair.html"), "utf8")).toContain('href="newer/report.html"');
+  });
+});
+
+it("uses output-relative names for coverage and both comparison modes from another folder", () => {
+  const root = tempDir();
+  const cwd = join(root, "outside", "nested");
+  const out = join(root, "home", "alice", "runs");
+  mkdirSync(cwd, { recursive: true });
+  mkdirSync(out, { recursive: true });
+  const map = join(out, "map.yaml");
+  writeFileSync(map, MAP);
+  const older = join(out, "first");
+  const newer = join(out, "second");
+  symlinkSync(rehearsed(true), older);
+  symlinkSync(rehearsed(false), newer);
+  expect(paperfolk(newer, "report").code).toBe(0);
+  const pair = ["--before", older, "--after", newer];
+  for (const [name, args] of [
+    ["coverage", ["coverage", "--map", map, "--runs", newer]],
+    ["compare", ["compare", ...pair]],
+    ["mapped", ["compare", "--map", map, ...pair]],
+  ] as const) {
+    const file = join(out, `${name}.html`);
+    const run = paperfolk(cwd, ...args, "--out", file, "--json");
+    expect(run.code, run.stderr).toBe(0);
+    const page = readFileSync(file, "utf8");
+    expect(page).toContain('<a href="second/report.html">second</a>');
+    expect(page + run.stdout + run.stderr).not.toContain("home/alice");
+  }
 });

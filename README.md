@@ -56,10 +56,10 @@ record is private.
 | `paperfolk init [--out <dir>] [--force] [--map]` | Creates the rehearsal folder (default `paperfolk-rehearsal/`) with `rehearsal.yaml`, `sheets/sheet-1.yaml`, `snapshot.example.sh`, `bets.md` and `SKILL.md` (plus `map.yaml` with `--map`). Refuses to write into a non-empty folder unless you pass `--force`, and even then only rewrites its own templates (never following symlinks). |
 | `paperfolk seal [--dir <dir>] [--force] [--dry-run]` | Validates `rehearsal.yaml` and every `sheets/*.yaml`, then records in `seal.json` the SHA-256 of those files and of `bets.md` and `arm-a.md` (both optional). If anything changed since the last seal, it fails and lists the changes; `--force` reseals and keeps the previous seal in `history`. `--dry-run` runs every check without writing anything. Warns if `bets.md` still has `<…>` template placeholders, and if a `product.repo(s)` checkout isn't a git repo, is dirty, or isn't at `revision`. |
 | `paperfolk snapshot <tag> [--dir <dir>] [--diff <previous-tag>] [--after-intervention]` | Runs the read-only state reader from `rehearsal.yaml` (`snapshot.command`, no shell, tag as the last argument, with a timeout) and saves `snapshots/<tag>.json`. Requires a seal. With `--diff`, it also writes `snapshots/diff-<previous>-<tag>.json` and `.txt`: additions, removals and changes, matching collection items by `id` and ignoring `ignore_fields` (if `<tag>` already exists, it only recomputes the diff). `--after-intervention` stamps the snapshot with the `AFTER_INTERVENTION` marker. Tags can't contain `-`. |
-| `paperfolk check [--dir <dir>] [--json]` | The judge. Validates `report.json` and checks that nothing sealed has changed; that every promise on every sheet has a state and evidence; that every piece of evidence exists (an image under `screenshots/`, a snapshot, a diff recomputed from its snapshots — with its `change` present in it — or a `file:line` in `product.repo`/`repos`); that a verified `mutates_state` promise cites a diff whose `change` really changed, or a snapshot whose `field` differs from the first one; that all cited snapshots were taken by the same reader (`reader_sha256`); that blocker findings match their promise's state; that no snapshot predates the seal; and that every intervention is marked. Then it **computes the verdict** per customer. If `report.json` carries a `written_verdict` that disagrees, it rejects it and explains why. |
-| `paperfolk report [--dir <dir>] [--out <file>]` | Runs `check` again and, only if it passes, renders `report.html`: a self-contained page (no network, no JavaScript) that reads well on desktop and mobile. At the top, "Fix first" lists up to five items, most severe first; friction and dismissed findings are collapsed under `<details>`. |
+| `paperfolk check [--dir <dir>] [--json]` | The judge. Blocks [likely secret leaks](#sharing-and-secrets), validates `report.json` and checks that nothing sealed has changed; that every promise on every sheet has a state and evidence; that every piece of evidence exists (an image under `screenshots/`, a snapshot, a diff recomputed from its snapshots — with its `change` present in it — or a `file:line` in `product.repo`/`repos`); that a verified `mutates_state` promise cites a diff whose `change` really changed, or a snapshot whose `field` differs from the first one; that all cited snapshots were taken by the same reader (`reader_sha256`); that blocker findings match their promise's state; that no snapshot predates the seal; and that every intervention is marked. Then it **computes the verdict** per customer. If `report.json` carries a `written_verdict` that disagrees, it rejects it and explains why. |
+| `paperfolk report [--dir <dir>] [--out <file>] [--embed]` | Runs `check` again and, only if it passes, renders `report.html`: a self-contained page (no network, no JavaScript) that reads well on desktop and mobile. `--embed` (off by default) inlines the cited screenshots so the file can be shared alone; see [Sharing and secrets](#sharing-and-secrets). At the top, "Fix first" lists up to five items, most severe first; friction and dismissed findings are collapsed under `<details>`. |
 | `paperfolk coverage --map <map.yaml> --runs <dir1,dir2,…> [--out <file>] [--json]` | Runs `check` on each rehearsal (rejecting any that fails or cites a `capability` missing from the map) and aggregates their promises per capability: `verified`, `after_intervention`, `partial`, `failed`, `untested` or `not_testable`. Prints % covered, % verified, % failed and the gaps, and writes `coverage.html` (next to `map.yaml` unless you pass `--out`). A failure counts as covered, never as passed. |
-| `paperfolk compare --before <dir> --after <dir> [--out <file>] [--json]` | Re-runs `check` on both rehearsals (never trusting a stale `report.html`) and classifies each sheet verdict (improved, regressed, same, added, removed) and each promise (`fixed`, `regressed`, `still_failing`, `still_passing`, `added`, `removed`, `other`). With `--map <map.yaml>`, `--before`/`--after` take comma-separated rehearsal folders and it compares `coverage` instead, per capability (`fixed`, `regressed`, `newly_covered`, `still_failing`, `still_passing`, `unchanged`, `untested`). `--out` writes `compare.html`. Both runs must be of the same `product.name` and are never the same folders. Integrity notices of both runs are printed to stderr and shown in `compare.html`. **A regression** is: a sheet verdict that got worse (`ship` > `ship_with_help` > `insufficient_evidence` > `do_not_ship`); a promise that got worse (`verified` > `after_intervention` > `failed`/rescued); a capability that got worse (`verified` > `partial` > `after_intervention` > `failed`); or, in map mode, a **critical** capability that was `verified` and is now untested or not testable (the proof is gone). Exit `0` no regressions · `1` at least one · `2` invalid input. `--json` keys are snake_case, as in `coverage --json`. |
+| `paperfolk compare --before <dir> --after <dir> [--out <file>] [--json]` | Re-runs `check` on both rehearsals (never trusting a stale `report.html`) and classifies each sheet verdict (improved, regressed, same, added, removed) and each promise (`fixed`, `regressed`, `still_failing`, `still_passing`, `added`, `removed`, `other`). With `--map <map.yaml>`, `--before`/`--after` take comma-separated rehearsal folders and it compares `coverage` instead, per capability (`fixed`, `regressed`, `newly_covered`, `carried_over`, `still_failing`, `still_passing`, `unchanged`, `untested`). `--out` writes `compare.html`. Compare two different folders with the same `product.name`, or two different sets of folders against the same map. Integrity notices of both runs are printed to stderr and shown in `compare.html`. **A regression** is: a sheet verdict that got worse (`ship` > `ship_with_help` > `insufficient_evidence` > `do_not_ship`); a promise that got worse (`verified` > `after_intervention` > `failed`/rescued); a capability that got worse (`verified` > `partial` > `after_intervention` > `failed`); or, in map mode, a **critical** capability that was `verified` and is now untested or not testable (the proof is gone). Exit `0` no regressions · `1` at least one · `2` invalid input. `--json` keys are snake_case, as in `coverage --json`. |
 
 ### Exit codes
 
@@ -168,6 +168,61 @@ paperfolk coverage --map map.yaml --runs rehearsals/onboarding,rehearsals/floor,
 
 - **Evolution between runs**: `paperfolk compare --before rehearsals/2026-12-01 --after rehearsals/2026-12-15 --out compare.html`
   (or with `--map` for coverage runs) shows what was fixed and what regressed.
+
+## Full-product rehearsal, wave by wave
+
+1. **Map once.** Run `paperfolk init --map --out rehearsals/onboarding`. Review the generated
+   map with the owner and move `rehearsals/onboarding/map.yaml` to `map.yaml` in the project
+   root. Keep capability and promise IDs stable so evidence stays comparable.
+2. **Split by domain.** Give each wave its own folder (`paperfolk init --out rehearsals/floor`),
+   1–3 customer sheets, and a `capability` from the shared map on each promise. Seal, take
+   snapshots, run `check`, then `report`. Use `coverage` to pick the next critical gap.
+3. **Re-test after fixes.** Keep baseline folders intact. Record fresh waves in new folders:
+
+```bash
+paperfolk compare --map map.yaml --out compare.html \
+  --before rehearsals/onboarding,rehearsals/floor,rehearsals/stock \
+  --after  rehearsals/onboarding-2,rehearsals/floor-2,rehearsals/stock
+```
+
+A capability backed only by folders shared between both sets is `carried_over`, not
+re-tested. Identity is by **resolved folder path**, not by file contents or revision.
+A fresh pass can be `still_passing`. **Fixed** counts improvements to previously tested
+capabilities, never `newly_covered`. Omitting the only proof of a previously verified
+critical capability counts as a regression. Both comparison and coverage pages link to
+local `report.html` files when they are at least as recent as their `report.json`.
+
+### Writing a fast read-only state reader
+
+Adapt `snapshot.example.sh` as `snapshot.sh`. The CLI runs it from the rehearsal folder
+with the tag as the last argument. Print one JSON document to stdout and diagnostics to
+stderr. Use read-only credentials, filter to the test accounts and fields under test,
+include hidden rows, and give collection items unique, stable `id` values. Keep volatile
+fields out of the result or list them in `ignore_fields`.
+
+- **Postgres:** follow the template: a SELECT-only role, `BEGIN TRANSACTION READ ONLY`,
+  indexed filters and ordered JSON aggregates. Bound query time below the CLI timeout.
+- **SQLite:** `sqlite3 -readonly -json "$DB_PATH" 'SELECT id, status FROM orders ORDER BY id'`.
+  Wrap the rows under a stable key with `jq -s '{orders: (.[0] // [])}'` if needed.
+- **HTTP:** use a dedicated read-only GET endpoint. In Bash with `set -euo pipefail`:
+  `curl -fsS --max-time 10 "$STATE_URL" | jq -e '{orders: [.orders[] | {id, status}]}'`.
+  Keep credentials out of URLs, logs and evidence.
+
+Test the reader against a known UI change before sealing. For `mutates_state`, cite the
+actual diff `change` or a snapshot `field` that differs from the first read. Use `no_reader`
+only to explain a genuine blind spot, not to excuse a missing write. It appears in the notes.
+
+### Sharing and secrets
+
+`paperfolk report --embed` inlines screenshot previews: PNG, JPEG, GIF, WebP or static SVG,
+up to 8 MiB each and 32 MiB across all previews. Only regular files under `screenshots/`
+are allowed, never symlinks. Snapshot and diff citations become text, not attachments.
+Without `--embed`, evidence stays linked to the rehearsal folder.
+
+`check` (and therefore `report`) blocks likely credentials in `report.json`, `rehearsal.yaml`,
+sheet YAML files, and every file under `diaries/` and `snapshots/`, including text diffs.
+Redact the indicated file and line before sharing. The scan is not exhaustive and does not
+inspect screenshots: review them yourself.
 
 ## The rehearsal folder
 

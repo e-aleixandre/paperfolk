@@ -1,6 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   type Coverage,
@@ -10,6 +10,7 @@ import {
   type RehearsalRun,
 } from "../core/coverage.js";
 import { renderCoverage, STATE_LABEL } from "../core/coverage-html.js";
+import { runLabel } from "../core/html.js";
 import { formatProblem, parseWith } from "../core/issues.js";
 import { type ProductMap, ProductMapSchema } from "../core/schemas.js";
 import { codeOf, isRegularInside, UsageError, writeAtomic } from "../fsx.js";
@@ -47,10 +48,15 @@ function currentReport(dir: string): boolean {
   return statSync(join(dir, "report.html")).mtimeMs >= statSync(join(dir, "report.json")).mtimeMs;
 }
 
-export async function loadRun(dir: string, shown: string, out: string): Promise<RehearsalRun> {
+export async function loadRun(
+  dir: string,
+  shown: string,
+  out: string,
+): Promise<RehearsalRun & { product: string }> {
   let checked: Awaited<ReturnType<typeof runCheck>>;
   try {
-    checked = await runCheck(dir);
+    // A folder alias must not change the base for relative product checkouts.
+    checked = await runCheck(realpathSync(dir));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     throw new UsageError([
@@ -65,11 +71,17 @@ export async function loadRun(dir: string, shown: string, out: string): Promise<
       ...result.problems.map((p) => `  ${formatProblem(p)}`),
     ]);
   }
-  const report = currentReport(dir)
-    ? relative(dirname(out), join(dir, "report.html")).split(sep).join("/")
-    : null;
+  const link = relative(dirname(out), join(dir, "report.html")).split(sep).join("/");
+  const report = currentReport(dir) && runLabel(link) === link ? link : null;
   const { revision } = loaded.rehearsal.product;
-  return { name: shown, revision, sheets: result.sheets, report, notices: result.notices };
+  return {
+    name: shown,
+    product: loaded.rehearsal.product.name,
+    revision,
+    sheets: result.sheets,
+    report,
+    notices: result.notices,
+  };
 }
 
 function printSummary(c: Extract<Coverage, { ok: true }>, out: string, io: Io): void {
@@ -120,15 +132,26 @@ function asJson(c: Extract<Coverage, { ok: true }>) {
   };
 }
 
+export function runName(dir: string, out: string): string {
+  return runLabel(relative(dirname(out), dir).split(sep).join("/") || ".");
+}
+
 export function uniqueRuns(
   args: Pick<CoverageArgs, "runs">,
   io: Io,
-): Array<{ dir: string; shown: string }> {
+  out: string,
+  labels = new Set<string>(),
+): Array<{ dir: string; shown: string; real: string }> {
   if (args.runs.length === 0) throw new UsageError(["--runs needs at least one rehearsal folder"]);
   const seen = new Map<string, string>();
   return args.runs.map((run) => {
     const dir = resolve(io.cwd, run);
-    const shown = relative(io.cwd, dir) || basename(dir);
+    // Different private paths may have the same last segment. Keep their
+    // labels distinct: coverage uses them to associate attempts with runs.
+    const label = runName(dir, out);
+    let shown = label;
+    for (let i = 2; labels.has(shown); i++) shown = `${label} (${i})`;
+    labels.add(shown);
     let real: string;
     try {
       real = realpathSync(dir);
@@ -141,7 +164,7 @@ export function uniqueRuns(
         `${shown} is the same rehearsal as ${twin}: it would be counted twice`,
       ]);
     seen.set(real, shown);
-    return { dir, shown };
+    return { dir, shown, real };
   });
 }
 
@@ -151,7 +174,8 @@ export async function coverageCommand(args: CoverageArgs, io: Io): Promise<numbe
   if (!out.endsWith(".html")) throw new UsageError(["--out must be an .html file"]);
   const map = await loadMap(mapPath, relative(io.cwd, mapPath) || mapPath);
   const rehearsals: RehearsalRun[] = [];
-  for (const run of uniqueRuns(args, io)) rehearsals.push(await loadRun(run.dir, run.shown, out));
+  for (const run of uniqueRuns(args, io, out))
+    rehearsals.push(await loadRun(run.dir, run.shown, out));
   const result = computeCoverage(map, rehearsals);
   if (!result.ok) {
     throw new UsageError([

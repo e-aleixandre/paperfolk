@@ -182,7 +182,7 @@ describe("renderReport", () => {
     expect(page).toContain("Rescued");
     expect(page).toContain("Failed · product");
     expect(page).toContain(
-      '<span class="ev"><code>Guest.tsx:9</code><a href="../rehearsal/snapshots/S_1.json">state S_1</a><a href="../rehearsal/snapshots/diff-S_0-S_1.txt">diff S_0 → S_1</a></span>',
+      '<div class="ev"><code>Guest.tsx:9</code><a href="../rehearsal/snapshots/S_1.json">state S_1</a><a href="../rehearsal/snapshots/diff-S_0-S_1.txt">diff S_0 → S_1</a></div>',
     );
   });
 
@@ -284,5 +284,37 @@ describe("html helpers", () => {
     expect(hrefTo("", "screenshots/a b.png")).toBe("screenshots/a%20b.png");
     expect(hrefTo("../x/./", "a.png")).toBe("../x/a.png");
     expect(hrefTo("", "javascript:alert(1)")).toBe("javascript%3Aalert(1)");
+  });
+});
+
+describe("portable evidence", () => {
+  it("embeds previews for promises and findings and leaves non-image citations as text", () => {
+    const uri =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFgAI/ScL1WQAAAABJRU5ErkJggg==";
+    const images = new Map([[screenshot.path, uri]]);
+    const page = renderReport({ ...model(), images });
+    expect(page.split(`<img src="${uri}"`)).toHaveLength(6);
+    expect(page).toContain('<details class="shot"><summary>');
+    expect(page).toContain("<code>state S_1 · accounts</code>");
+    expect(page).toContain("<code>diff S_0 → S_1 · tables</code>");
+    expect(page).not.toContain('href="../');
+    expect(page).toContain(
+      "img-src &#39;self&#39; data:; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;",
+    );
+    expect(() => renderReport({ ...model(), images: new Map() })).toThrow(
+      "Missing embedded screenshot",
+    );
+  });
+
+  it("keeps the original CSP when there is no image to embed", () => {
+    const input = model();
+    const page = renderReport({
+      ...input,
+      sheets: [],
+      report: { ...input.report, findings: [] },
+      images: new Map(),
+    });
+    expect(page).toContain("img-src &#39;self&#39;;");
+    expect(page).not.toContain("data:");
   });
 });

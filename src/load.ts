@@ -24,7 +24,10 @@ function parseText(text: string, file: string, kind: "yaml" | "json"): Loaded<un
 
 export async function loadJson(root: string, rel: string): Promise<unknown> {
   const raw = await readInside(root, rel);
-  if (raw === null) return null;
+  return raw === null ? null : parseJson(raw, rel);
+}
+
+export function parseJson(raw: Buffer, rel: string): unknown {
   const parsed = parseText(raw.toString("utf8"), rel, "json");
   if (parsed.problems.length > 0) throw new UsageError(parsed.problems.map(formatProblem));
   return parsed.value;
