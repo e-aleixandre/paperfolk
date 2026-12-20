@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src &#39;self&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;"><meta name="referrer" content="no-referrer">
+<title>Launch Report · MenuDeck</title><style>
+:root{
+  --ink:#271e18;--mid:#544c42;--quiet:#706452;--sheet:#fffdf6;--wash:#f6f1e6;
+  --hair:#e4ddce;--line:#cfc4af;--amber:#c75308;--ochre:#894606;--selected:#ffedc8;
+  --ship:#306044;--help:#8a5305;--stop:#a73521;--unsure:#625b50;
+  --sans:"Helvetica Neue",Arial,"Liberation Sans",sans-serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --serif:"Times New Roman","Liberation Serif",serif;
+  --pad:clamp(26px,3vw,44px);
+  font:15px/1.5 var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased;
+  -webkit-text-size-adjust:100%;scroll-padding-top:20px;
+}
+*{box-sizing:border-box;min-width:0}
+body,h1,h2,h3,h4,p,ol,ul,dl,dd{margin:0}
+body{padding:52px 5% 62px;background-color:#eee9dd;
+  background-image:linear-gradient(90deg,#8063350e 1px,transparent 1px),linear-gradient(#8063350e 1px,transparent 1px);
+  background-size:24px 24px;overflow-wrap:anywhere;letter-spacing:-.01em}
+ol,ul{list-style:none;padding:0}
+svg{display:block;flex-shrink:0}
+h1,h2,h3{font:700 29px/1.14 var(--serif);letter-spacing:-.037em}
+h1{font-size:clamp(44px,4.2vw,58px);letter-spacing:-.055em;line-height:1.04}
+a{color:var(--ochre);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{color:var(--ink)}
+a:focus-visible,summary:focus-visible,input:focus-visible+label{outline:3px solid #ca5c0d;outline-offset:3px}
+code{font:13px/1.45 var(--mono);letter-spacing:0}
+::selection{background:#ffcf80;color:#382314}
+.page{position:relative;max-width:1120px;margin:auto;background:var(--sheet);border:1px solid #bdaf96;
+  box-shadow:3px 4px #f8f2e7,4px 5px #d5c9b3,7px 8px #f4ae3f,8px 9px #ce8926,0 13px 34px #5c421927}
+.mast,.meta,.heading,.first h2,.person,.rubric,.foot,.legend,.domain h3,summary{display:flex;align-items:center}
+.mast{position:relative;gap:21px;padding:20px var(--pad);border-bottom:3px double #6f614e}
+.logo{width:142px}.filename{padding-left:21px;border-left:1px solid #c7bca9;font:13px/1.35 var(--mono);color:var(--quiet)}
+.meta{gap:26px;margin-left:auto;max-width:42%;justify-content:flex-end;align-items:flex-start}
+.meta div{display:block}
+.meta dt{white-space:nowrap}.meta dd{font-weight:600;font-size:15px}
+/* The product never breaks mid-word; the revision (several repos) is what wraps. */
+.meta div:first-child{flex:0 1 auto;min-width:min-content}.meta div:first-child dd{overflow-wrap:break-word}.meta div:last-child dd{font:13px var(--mono)}
+.clip{position:absolute;top:-3px;left:calc(50% - 34px);width:68px;height:33px;border-radius:4px 4px 2px 2px;box-shadow:0 3px 5px #4e391d42;
+  background:linear-gradient(#1b1916,#615d57 6%,#32302b 12%,#181612 30%,#302d29 89%,#1b1916)}
+.clip:before{content:"";position:absolute;border:3px solid #9a9287;border-radius:11px 11px 6px 6px;inset:-31px 15px 3px;
+  box-shadow:inset 0 0 0 1px #4a433a,0 0 0 1px #4a433a,1px 2px 2px #271e1844;transform:perspective(65px) rotateX(-15deg)}
+.clip:after{content:"";position:absolute;inset:auto -1px -2px;height:7px;background:linear-gradient(#181511,#635e56 30%,#201d1a 65%);
+  border-radius:1px;clip-path:polygon(0 0,29% 0,29% 100%,71% 100%,71% 0,100% 0,100% 100%,0 100%)}
+.meta dt,.kicker,.seal,.figures dt,.lvl,.first small,.rubric,.identity small,.stamp,.profile,.level,.cond strong,.fix dt,
+.pstate,.crit,.tag,.sub,.notices strong,.st,.domain small,.legend,.domain .attempts small{
+  font:500 11.5px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.065em;color:var(--quiet)}
+.overview{padding:32px var(--pad) 27px}
+.heading{gap:24px;justify-content:space-between;margin-bottom:24px}
+.kicker{color:var(--ochre);font-weight:bold;letter-spacing:.095em;margin-bottom:10px}
+.kicker:before{content:"";width:18px;height:12px;display:inline-block;margin:0 14px 0 3px;vertical-align:-1px;transform:skewX(-28deg);
+  background:linear-gradient(90deg,#dc6b08 0 22%,transparent 22% 39%,#dc6b08 39% 61%,transparent 61% 78%,#dc6b08 78%)}
+.lead{font-size:18px;line-height:1.4;letter-spacing:-.02em;color:var(--mid);margin-top:9px;text-wrap:pretty}
+.seal{display:grid;justify-items:end;gap:17px;font-size:11.5px;text-transform:none;letter-spacing:0;flex-shrink:0}
+.ship,.verified{--tone:var(--ship)}.do_not_ship,.failed{--tone:var(--stop)}
+.ship_with_help,.after_intervention,.partial{--tone:var(--help)}.insufficient_evidence,.untested,.not_testable{--tone:var(--unsure)}
+.stamp{display:inline-block;color:var(--tone);font-size:10.5px;font-weight:bold;line-height:1.25;letter-spacing:.045em;
+  border:1.4px solid currentColor;border-radius:2px;white-space:nowrap;padding:4px 7px 3px;background:color-mix(in srgb,currentColor 4%,transparent)}
+.stamp.large{font-size:15px;letter-spacing:.08em;border-width:2px;transform:rotate(-3deg);padding:8px 13px 6px}
+.figures{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}
+.figures>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:4px;padding:13px 22px 14px}
+.figures>div+div{border-left:1px solid var(--line)}
+.figures dd{color:var(--tone,var(--ink));font:700 37px/1.08 var(--serif);letter-spacing:-.04em;font-variant-numeric:lining-nums}
+.verdicts dt:before,.st:before,.lvl:before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;background:var(--tone);vertical-align:1px}
+.first,.block,.pair,.domain,.ledger,#customers,.foot{border-top:1px solid var(--line)}
+.first,.block{padding:24px var(--pad)}.first h2{gap:12px}.first h2:before,.num{display:inline-grid;place-items:center;
+  border-radius:50%;background:#ffe4ae;border:1px solid #ebc78a;color:#844c0b;font:700 16px/1 var(--mono);width:31px;height:31px;flex-shrink:0}
+.first h2:before{content:"!"}.first ol{margin-top:12px}.first li,.gaps a{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:baseline;padding:11px 0}
+.first li+li{border-top:1px solid var(--hair)}.first li:last-child{padding-bottom:0}.first strong{font-weight:500;line-height:1.42}
+.first small{display:block;margin-top:3px;letter-spacing:.01em;text-transform:none}
+.lvl,.st,.pstate{font-size:11px;letter-spacing:.035em;font-weight:700;color:var(--tone)}
+.more,.empty,.none{color:var(--quiet);font-size:14px}.more,.empty,.first>.none{margin-top:13px}
+.notices{display:grid;grid-template-columns:160px 1fr;gap:18px;background:#fff2d6;padding:14px var(--pad);border-top:1px solid #e6c997;color:#604016;font-size:13px}
+.notices strong{color:#7d4510;font-weight:bold;align-self:start;line-height:1.6}.notices li+li{margin-top:5px}
+
+/* The selected file shares a row with the directory; its ledger spans both columns. */
+.cases{position:relative;display:grid;grid-template-columns:43% 57%;grid-template-rows:repeat(calc(var(--count) + 1),max-content) 1fr}
+.case,.file{display:contents}.case input{position:absolute;clip-path:inset(50%);width:1px;height:1px}
+input:not(:checked)+label+.file{display:none}
+.rubric{justify-content:space-between;gap:14px;padding:16px var(--pad);letter-spacing:.075em}
+.rubric h2,.rubric h3{font:inherit;letter-spacing:inherit}.directory,.person{grid-column:1;padding-left:var(--pad)}.directory{padding-right:45px}
+.person{padding-block:15px;padding-right:17px;gap:12px;cursor:pointer;border-top:1px solid var(--hair)}
+.person:hover{background:var(--wash)}input:checked+label{background:var(--selected);box-shadow:inset 4px 0 #d26808}
+input:focus-visible+label{outline-offset:-3px}.portrait{width:39px;height:39px;border-radius:50%}
+.identity{line-height:1.3}.identity b{font-size:15px;letter-spacing:-.018em}.identity small{display:block;text-transform:none;letter-spacing:0;margin-top:3px}
+.person .stamp{margin-left:auto;flex-shrink:0}.person:after,summary:after{content:"";width:6px;height:6px;border:solid #918471;
+  border-width:1.5px 1.5px 0 0;transform:rotate(45deg);flex-shrink:0;margin-right:3px}
+input:checked+label:after{border-color:var(--ink)}
+.hint,.key{font-size:13px;line-height:1.55;color:var(--quiet);margin-top:14px}
+.hint{grid-column:1;align-self:start;padding:5px var(--pad) 14px;margin:12px 0 0}.hint:before{content:"→";color:var(--amber);margin-right:9px}
+.cases:not(:has(.case ~ .case)) .hint{display:none}.seal b{font-weight:500}
+.record{grid-column:2;grid-row:1/-1;border-left:1px solid var(--line);padding:25px var(--pad) 28px}
+.profile{font-size:11.5px;letter-spacing:.026em;margin-bottom:10px;color:var(--ochre)}
+.record h3{font-size:31px;margin-bottom:8px}.record p,.reasons,.cond,.fix{color:var(--mid)}
+.record .level,.cond strong,.fix dt{color:var(--ochre);font-weight:600;font-size:11px}
+.record .level,.cond{margin:14px 0 3px}.reasons,.cond,.fix{font-size:14px;line-height:1.45}.reasons li+li,.fix li+li,.cond li+li{margin-top:4px}
+.remedy{background:var(--wash);border:1px solid var(--hair);padding:14px 18px;margin-top:17px}
+.remedy h4{font:700 18px/1.2 var(--serif);letter-spacing:-.02em;margin-bottom:9px}.fix{display:grid;grid-template-columns:76px 1fr;gap:10px 8px}.fix dt{line-height:1.8;color:var(--quiet)}
+.ledger{grid-column:1/-1;grid-row:-1;background:#fffdf8}
+.ledger .rubric{background:var(--wash);border-bottom:1px solid var(--line)}.ledger .rubric h3{font-weight:700;color:var(--ink)}
+
+.promises li,.ledger .rubric{display:grid;grid-template-columns:145px 1.1fr 1fr;align-items:baseline;gap:12px 24px;padding:15px var(--pad);font-size:14px}
+.ledger .rubric{font-size:11.5px}
+.promises .crit{display:block;color:var(--quiet);margin-top:3px}
+.promises li+li,.findings li+li,.list li+li{border-top:1px solid var(--hair)}
+.crit{font-size:10px;letter-spacing:.02em}.tag{display:block;width:fit-content;margin-top:4px;color:var(--stop);font-size:10px;font-weight:600}
+.ev{display:flex;flex-wrap:wrap;gap:6px 12px}.ev a,.ev code{font:12px/1.5 var(--mono);letter-spacing:0}
+.ev code{padding:1px 5px;background:#f2ecdf;border-radius:2px}.ev a{text-decoration-color:#c49e73}
+.findings{margin-top:8px}.findings li{display:grid;grid-template-columns:30px 1fr;gap:16px;padding:16px 0}
+.num{font-size:13px;width:28px;height:28px}.findings strong{font-size:17px;line-height:1.4;letter-spacing:-.02em}
+.sub{display:block;margin:4px 0 10px;font-size:11px;letter-spacing:.04em}.findings .ev{margin-top:6px}
+.folded{border:1px solid var(--line);margin-top:14px;background:#fffaf0}
+summary{justify-content:space-between;gap:16px;padding:13px 16px;list-style:none;cursor:pointer;font-size:14px;font-weight:600;color:var(--mid)}
+summary::-webkit-details-marker{display:none}summary:after{width:8px;height:8px;border-color:var(--ochre)}
+summary:hover,details[open] summary{background:var(--wash)}details[open] summary:after{transform:rotate(135deg)}
+details[open] summary{border-bottom:1px solid var(--line)}.folded>*:not(summary){padding:0 16px;margin:0}
+.pair{display:grid;grid-template-columns:1fr 1fr}.pair section{padding:26px var(--pad)}.pair section+section{border-left:1px solid var(--line)}
+.list li{padding:12px 0;font-size:14px}.list small{display:block;color:var(--mid);font-size:13px;margin-top:4px}
+.foot{justify-content:space-between;background:#f6f1e7;gap:24px;padding:20px var(--pad);color:var(--quiet);font-size:12px;line-height:1.6}
+.foot p:first-child{color:#40382f;font:12px/1.5 var(--mono);letter-spacing:0;margin-bottom:6px}.foot code{font-size:12px}
+.barcode{flex-shrink:0;width:95px;height:27px;background:repeating-linear-gradient(90deg,#594e41 0 1px,transparent 1px 3px,#594e41 3px 5px,transparent 5px 7px,#594e41 7px 8px,transparent 8px 9px)}
+
+.changes li{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:baseline;padding:11px 0}
+.changes li+li{border-top:1px solid var(--hair)}.changes strong{font-weight:500;line-height:1.42}
+.changes small{display:block;margin-top:3px;color:var(--quiet);font-size:12.5px}
+.pair h3{font-size:22px;margin:2px 0 6px}
+
+/* Coverage uses the same decision palette, with hatching for untested scope. */
+.map-art{width:142px;margin-right:10px}
+.bar{display:flex;height:13px;gap:2px;margin-top:24px;background:var(--sheet)}
+.s-verified{background:#477557}.s-failed{background:#b4442b}.s-after_intervention{background:#dc8619}.s-partial{background:#b9a460}
+.s-untested{background:repeating-linear-gradient(130deg,#d2c8b3 0 3px,#f5f0e5 3px 6px)}.s-not_testable{background:#766e63}
+.legend{margin-top:13px;gap:7px 22px;justify-content:space-between;flex-wrap:wrap;letter-spacing:0;font:13px/1.4 var(--sans);text-transform:none}
+.legend i{display:inline-block;margin-right:8px;width:9px;height:9px;vertical-align:0}.legend b{color:var(--ink);margin-left:2px}
+.gaps li{display:block;padding:0}.gaps a{grid-template-columns:135px 1fr auto;align-items:center;gap:16px;text-decoration:none;color:var(--ink);padding:13px 0}
+.gaps li:last-child a{padding-bottom:2px}.gaps a:hover strong{text-decoration:underline;text-underline-offset:4px;color:var(--ochre)}
+.gaps small{margin-top:0;text-align:right}.gaps small:after{content:"↘";margin-left:12px;font-size:15px;color:var(--ochre)}
+.domain{margin-top:24px;border:1px solid var(--line)}.domain h3{font:600 19px/1.3 var(--sans);letter-spacing:-.03em;padding:13px 20px;gap:12px;background:var(--wash)}
+.domain h3:before{content:"";width:5px;height:14px;background:#d36d11;transform:skewX(-26deg);margin:0 4px}
+.domain .rubric,.capabilities>li{display:grid;grid-template-columns:36fr 22fr 42fr;align-items:baseline;gap:20px;padding:14px 20px;border-top:1px solid var(--hair)}
+.domain .rubric{font-size:11px;padding-block:11px}.domain small{font-size:12px;display:block;margin-top:2px;text-transform:none;letter-spacing:0}
+.capabilities>li:target{background:#fff0d3;box-shadow:inset 4px 0 var(--amber)}.capabilities strong{font-size:15px}
+.attempts li{font-size:13.5px}.attempts li+li{margin-top:7px}.domain .attempts small{font-size:12px;display:inline;text-transform:none;letter-spacing:0}
+
+@media(max-width:1100px){
+  body{padding-inline:3.5%}.person{padding-left:18px;gap:9px}.person .stamp{font-size:10px}
+  .cases{grid-template-columns:45% 55%}.record{padding-inline:25px}.directory{padding-left:18px}
+  .figures>div{padding-inline:16px}.figures dt{font-size:11px;letter-spacing:.03em}
+  .meta div{display:block}.meta{gap:20px}.meta dd{font-size:14px}
+}
+@media(max-width:920px){
+  :root{--pad:23px}.meta{max-width:41%}.seal{flex-shrink:1}.stamp.large{font-size:13px}
+  .hint{padding-left:18px}.person{display:grid;grid-template-columns:36px 1fr 10px;gap:5px 9px;padding-block:12px}
+  .person .portrait{width:36px;height:36px;grid-row:span 2}.person:after{grid-column:3;grid-row:1/3}
+  .person .stamp{margin-left:0;width:fit-content}.identity b{font-size:14px}.identity small{display:none}
+  .profile{font-size:11px}.cases{grid-template-columns:39% 61%}
+  .promises li{grid-template-columns:140px 1fr;gap:7px 16px}.promises .ev{grid-column:2}.ledger .rubric{display:flex}.ledger .rubric span:first-child{display:none}
+  .gaps a{grid-template-columns:104px auto;gap:2px 12px}.gaps small{grid-column:2;text-align:left}
+  .map-art{width:110px}.notices{grid-template-columns:130px 1fr}.legend{justify-content:flex-start}
+  .domain .rubric,.capabilities>li{grid-template-columns:35fr 22fr 43fr;gap:12px}
+}
+@media(max-width:740px){
+  :root{--pad:19px}body{padding:28px 14px 36px;background-size:18px 18px;font-size:14px}
+  .clip{display:none}.mast{gap:12px;flex-wrap:wrap;padding-block:16px 13px}
+  .logo{width:124px}.filename{margin-left:auto;border:0;padding:0;font-size:12px}
+  .meta{width:100%;max-width:none;justify-content:flex-start;gap:24px;border-top:1px solid var(--hair);padding-top:12px}
+  .meta div:last-child{flex:1}
+  .meta dt{font-size:10px}.meta dd,.meta div:last-child dd{font-size:12px}
+  .overview{padding-block:23px 20px}.heading{display:block;position:relative;margin-bottom:19px}
+  .map-art{width:88px;margin:0;position:absolute;top:-9px;right:0}.kicker{font-size:10.5px}
+  h1{font-size:clamp(35px,8.5vw,43px)}h2{font-size:25px}.lead{font-size:16px;margin-top:8px;line-height:1.4}
+  .seal{margin:18px 0 0;display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:11px}
+  .stamp.large{font-size:11px;border-width:1.5px;padding:6px;letter-spacing:.045em;transform:rotate(-1.75deg)}
+  .seal>span+span{text-align:right}.figures{grid-template-columns:repeat(2,1fr)}.figures>div{padding:10px 12px;gap:2px}
+  .figures>div:nth-child(odd){border-left:0}.figures>div:nth-child(n+3){border-top:1px solid var(--line)}
+  .figures dd{font-size:30px}.figures dt{font-size:10px;letter-spacing:.035em}.verdicts dt:before{margin-right:5px}
+  .first,.block,.pair section{padding-block:21px}.first h2{gap:9px}.first h2:before{width:25px;height:25px;font-size:15px}
+  .first li,.gaps a,.changes li{grid-template-columns:1fr;gap:5px;padding-block:12px}.first ol{margin-top:5px}.first strong{font-size:15px}
+  .first li:last-child{padding-bottom:0}.first small,.gaps small{font-size:11px;grid-column:1}
+  .gaps li{padding:0}.gaps small{margin:0}.gaps a{position:relative;padding-right:24px}
+  .gaps small:after{position:absolute;right:4px;top:calc(50% - 12px)}
+  .notices{display:block;padding-block:13px}.notices strong{display:block;margin-bottom:4px}
+  /* Keep the selector in place when a long file gives way to a shorter one.
+     Collapsing a previous sibling above the tap would scroll the result away. */
+  .cases{grid-template-columns:100%}
+  .case input{grid-row:-2/-1;top:0}
+  input:checked+label:after{transform:rotate(135deg)}
+  .directory{padding-right:var(--pad)}.rubric{font-size:10.5px;padding-block:13px}
+  .person{display:flex;gap:10px;padding:13px 15px 13px var(--pad)}.identity small{display:block;font-size:11px}
+  .person .stamp{margin-left:auto;font-size:10px;padding-inline:5px}.person:after{margin:0}
+  .hint{display:none}.record{grid-column:1;grid-row:-2/-1;padding:22px var(--pad);border:0;border-top:1px solid var(--line)}
+  .record h3{font-size:27px}.record p,.reasons,.cond,.fix{font-size:14px}.remedy{padding:12px 14px}
+  .fix{grid-template-columns:65px 1fr}.promises li{display:block}.pstate{display:block;margin-bottom:5px}.promises .crit{display:inline;margin-left:10px}
+  .ev{gap:4px 12px;margin-top:8px}.ev a,.ev code{font-size:12px}.tag{display:inline-block;margin:0 6px}
+  .findings li{gap:9px;grid-template-columns:26px 1fr}.num{width:24px;height:24px;font-size:12px}
+  .findings strong{font-size:15px}.pair{display:block}.pair section+section{border:0;border-top:1px solid var(--line)}
+  .list li:last-child{padding-bottom:0}.folded>.list li:last-child{padding-bottom:12px}.foot{display:block}.barcode{display:none}
+  .bar{margin-top:20px}.legend{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;font-size:12px}.legend i{margin-right:5px}
+  .domain{margin-top:18px}.domain .rubric{display:none}.domain h3{font-size:17px;padding:13px 15px}
+  .capabilities>li{grid-template-columns:1fr auto;gap:8px 10px;padding:15px}.capabilities>li>div:nth-child(2){text-align:right;max-width:120px}
+  .capabilities>li>div:last-child{grid-column:span 2}.capabilities strong{font-size:14px}.domain small{font-size:11px}.st{font-size:10.5px}
+  .attempts li,.capabilities .none{font-size:13px}.domain .attempts small{font-size:11px}
+}
+@media(max-width:480px){
+  body{padding:18px 11px 26px}:root{--pad:16px}.page{box-shadow:2px 3px #f8f2e7,3px 4px #d5c9b3,5px 6px #f4ae3f}
+  .heading:has(.map-art) .kicker{max-width:78%}.map-art{width:70px;top:0}
+  .seal{font-size:10px}.seal b{display:block}.figures>div{padding-inline:9px}.figures dt{letter-spacing:0}.person{display:grid;grid-template-columns:32px 1fr 9px;gap:4px 9px}
+  .person .stamp{margin-left:0}.person .portrait{width:32px;height:32px}.identity small{display:inline;margin-left:7px}.identity b{font-size:14px}
+  .first li+li{margin-top:1px}.domain{border-width:1px 0}.domain h3{padding:11px 9px}.capabilities>li{padding:14px 1px}
+}
+@media(max-width:365px){
+  :root{--pad:13px}.map-art{display:none}.heading:has(.map-art) .kicker{max-width:none}
+  .meta div{display:block}.seal{flex-wrap:wrap;justify-content:start}
+  .stamp.large{font-size:10px}.figures>div{padding-inline:8px}.legend{grid-template-columns:1fr}
+}
+@media print{
+  :root{--pad:12px}body{padding:0;background:#fff;font-size:11pt}.page{max-width:none;border:0;box-shadow:none;background:#fff}
+  .clip,.barcode,.directory,.hint,.case input,.person:after,.gaps small:after{display:none}
+  .cases,.case,.file,input:not(:checked)+label+.file{display:block}
+  .case .person{display:flex;background:transparent;box-shadow:none;break-after:avoid}.person .stamp{margin-left:auto}
+  .record{border-left:0}.heading,.first li,.promises li,.findings li,.capabilities>li,.record{break-inside:avoid}
+  .gaps a{color:inherit}details::details-content{content-visibility:visible}summary:after{display:none}
+}
+</style></head>
+<body><div class="page">
+<header class="mast"><svg class="logo" viewBox="0 0 514 96" role="img" aria-label="Paperfolk">
+  <g transform="scale(6)">
+    <path fill="#352219" d="M1 5.5 9 1V5L5 7.25V15L1 12.75Z M6 8 14 3.5V7.5L10 9.75V15L6 12.75Z"/>
+    <path fill="#DB6900" d="M11 10.5 15 8.25V12.75L11 15Z"/>
+  </g>
+  <g fill="#352219" fill-rule="evenodd" transform="translate(108 26) scale(.92)">
+    <path transform="translate(0 0)" d="M0 0H13V5C16 1 20 -1 27 -1H30Q49 -1 49 19V31Q49 51 30 51H27Q18 51 13 45V63L0 70Z M13 21V29Q13 39 22 39H27Q36 39 36 29V21Q36 11 27 11H22Q13 11 13 21Z"/>
+    <path transform="translate(55 0)" d="M2 14Q3 -1 21 -1H28Q47 -1 47 17V50H34V44Q30 51 20 51H16Q0 51 0 36Q0 21 17 21H34V18Q34 10 26 10H22Q16 10 15 14Z M34 30H19Q13 30 13 35Q13 40 20 40H24Q34 40 34 31Z"/>
+    <path transform="translate(110 0)" d="M0 0H13V5C16 1 20 -1 27 -1H30Q49 -1 49 19V31Q49 51 30 51H27Q18 51 13 45V63L0 70Z M13 21V29Q13 39 22 39H27Q36 39 36 29V21Q36 11 27 11H22Q13 11 13 21Z"/>
+    <path transform="translate(165 0)" d="M49 29H13V31Q13 40 22 40H27Q34 40 35 35H48Q46 51 28 51H21Q0 51 0 30V20Q0 -1 21 -1H28Q49 -1 49 20Z M13 20H36V19Q36 10 27 10H22Q13 10 13 19Z"/>
+    <path transform="translate(221 0)" d="M0 0H13V8Q17 0 27 0H33V13H25Q13 13 13 25V50H0Z"/>
+    <path transform="translate(257 0)" d="M10 50V12H0V0H10V-2Q10 -20 29 -20H44L37 -9H30Q23 -9 23 -2V0H39V12H23V50Z"/>
+    <path transform="translate(298 0)" d="M0 20Q0 -1 21 -1H29Q50 -1 50 20V30Q50 51 29 51H21Q0 51 0 30Z M13 21V29Q13 39 22 39H28Q37 39 37 29V21Q37 11 28 11H22Q13 11 13 21Z"/>
+    <path transform="translate(355 0)" d="M0 -20H13V32Q13 38 19 38H24V50H16Q0 50 0 34Z"/>
+    <path transform="translate(384 0)" d="M0 -20H13V19H17L34 0H50L29 24 51 50H34L17 31H13V50H0Z"/>
+  </g>
+</svg><span class="filename">report.html</span>
+<dl class="meta"><div><dt>Product</dt><dd>MenuDeck</dd></div><div><dt>Revision</dt><dd>preview</dd></div></dl>
+<span class="clip" aria-hidden="true"></span></header>
+<main><section class="overview">
+<div class="heading"><div><div class="kicker">5 customers · Computed verdict</div><h1>Launch Report</h1><p class="lead">Do not ship to 1 of 5 customers yet</p></div>
+<div class="seal"><span class="stamp large do_not_ship">Do not ship</span><span><b>Sealed</b> 2026-12-20 08:32 UTC</span></div></div>
+<dl class="figures verdicts"><div class="ship"><dt>Ship</dt><dd>2</dd></div><div class="ship_with_help"><dt>Ship with help</dt><dd>1</dd></div><div class="do_not_ship"><dt>Do not ship</dt><dd>1</dd></div><div class="insufficient_evidence"><dt>Insufficient evidence</dt><dd>1</dd></div></dl>
+</section><section class="first" aria-labelledby="first"><h2 id="first">Fix first</h2><ol><li><span class="lvl do_not_ship">Blocks</span><span><strong>The mobile editor says “Saved” but keeps the old price.</strong><small>C1 · Product · C1.prices</small></span></li><li><span class="lvl insufficient_evidence">Insufficient evidence</span><span><strong>Not tested: Import dishes from a PDF menu.</strong><small>C4 · C4.import</small></span></li><li><span class="lvl ship_with_help">At delivery</span><span><strong>Add the venue’s phone number during setup.</strong><small>C2 · Delivery</small></span></li></ol></section><section id="customers" aria-label="Customer verdicts">
+<div class="cases" role="radiogroup" aria-labelledby="directory-title" style="--count:5">
+<div class="rubric directory"><h2 id="directory-title">Customer</h2><span>Computed verdict</span></div>
+<div class="case">
+<input type="radio" name="customer" id="case-0" aria-controls="file-0" checked>
+<label class="person" for="case-0"><svg class="portrait" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#efbf86" d="M0 0h48v48H0z"/>
+    <path fill="#2a231f" d="M6 38Q9 34 10 24C10 10 17 6 24 6Q38 6 38 25Q39 35 44 38Q45 48 29 48H9Z"/>
+    <path fill="#fff2d6" stroke="#2a231f" stroke-width="1.3" d="M18 29V36L10 40L14 50H37L39 40L28 36V30Z"/>
+    <path fill="#2a231f" d="M18 31L28 34V36L24 38L18 33Z"/>
+    <path fill="#fff2d6" stroke="#2a231f" stroke-width="1.4" d="M15 20Q11 19 13 24Q14 26 16 26C18 36 31 37 33 26L34 16Q26 17 21 11Q18 20 15 20Z"/>
+    <path fill="none" stroke="#2a231f" stroke-linecap="round" stroke-width="1.25" d="M19 19l3-.5M28 18.5L31 19M26 21l.8 4h-1.6m-2.2 3q2 2 5 0"/>
+    <path d="M20 21h1.7v2.3H20zm8 0h1.7v2.3H28zM2 50Q6 39 15 38L22 49H27L32 37Q41 38 46 50Z" fill="#2a231f"/>
+    <circle cx="15" cy="27.5" r="1.5" fill="#ffe4a9"/>
+  </svg>
+<span class="identity"><b>Maya Chen</b> <small>C1 · 2 promises</small></span>
+<span class="stamp do_not_ship">Do not ship</span></label>
+<div class="file" id="file-0">
+<section class="record"><div class="profile">C1 · Menu manager on mobile</div>
+<h3>Maya Chen</h3><p>Maya changed the price from $12 to $15 on her phone. The app said “Saved”, but the menu still showed $12 the next day.</p><p class="level">Decides</p><ul class="reasons"><li>&quot;Change a price from a phone and see it on the public menu.&quot; (C1.prices) failed: product blocker</li></ul>
+<div class="remedy"><h4>What to fix</h4><dl class="fix"><dt>Product</dt><dd><ul><li>Save the new price before showing “Saved” on mobile.</li></ul></dd></dl></div></section>
+<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · C1</h3><span>Evidence</span></div>
+<ul class="promises"><li><span class="pstate failed">Failed · product <span class="crit">Critical</span></span><span>Change a price from a phone and see it on the public menu.</span><span class="ev"><a href="snapshots/S_0.json">state S_0</a><a href="snapshots/S_1.json">state S_1</a><a href="snapshots/S_2.json">state S_2</a></span></li><li><span class="pstate verified">Verified <span class="crit">Critical</span></span><span>Mark a dish as sold out on the public menu.</span><span class="ev"><a href="snapshots/S_2.json">state S_2</a></span></li></ul></section></div></div><div class="case">
+<input type="radio" name="customer" id="case-1" aria-controls="file-1">
+<label class="person" for="case-1"><svg class="portrait" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#b9cbc3" d="M0 0h48v48H0z"/>
+    <path fill="#24251f" d="M3 49Q8 38 19 36L29 36Q43 40 45 49M12 25L10 15C7 9 13 6 17 7C20 2 26 3 28 5C34 3 40 10 36 14L34 23Z"/>
+    <path fill="#fbe8c7" stroke="#27241e" stroke-width="1.5" d="M29 30V38Q24 44 18 38L19 28Z M14 21Q10 19 12 24Q13 27 16 27L20 32L32 31L34 13Q28 16 18 13L16 21Z"/>
+    <path fill="#28251e" d="M16 21L19 27Q25 23 30 27L34 23Q35 35 26 35Q16 35 16 21"/>
+    <g fill="none" stroke="#27241e" stroke-width="1.5"><circle cx="20.5" cy="20.5" r="3.5"/><circle cx="31" cy="20.5" r="3.5"/><path d="M24 20h3.5M14 19l3 1M26 21v3l2 1"/></g><path stroke="#ffffe3" stroke-width="1.25" fill="none" d="M24 29q2 2 5-.5M14 39q9 11 19 0"/>
+  </svg>
+<span class="identity"><b>Finn Baker</b> <small>C2 · 1 promise</small></span>
+<span class="stamp ship_with_help">Ship with help</span></label>
+<div class="file" id="file-1">
+<section class="record"><div class="profile">C2 · Group organizer on mobile</div>
+<h3>Finn Baker</h3><p>Finn could call about a table for ten only after support added the venue’s phone number.</p><div class="cond"><strong>Delivery condition</strong><ul><li>Add the venue’s phone number during setup.</li></ul></div>
+<div class="remedy"><h4>What to fix</h4><dl class="fix"><dt>Delivery</dt><dd><ul><li>Collect a phone number during setup for group bookings.</li></ul></dd></dl></div></section>
+<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · C2</h3><span>Evidence</span></div>
+<ul class="promises"><li><span class="pstate after_intervention">After setup <span class="crit">Critical</span><span class="tag">AFTER INTERVENTION</span></span><span>Call the venue from the booking page for groups of nine or more.</span><span class="ev"><a href="snapshots/S_1.json">state S_1</a><a href="snapshots/S_1b.json">state S_1b</a><a href="snapshots/S_2.json">state S_2</a></span></li></ul></section></div></div><div class="case">
+<input type="radio" name="customer" id="case-2" aria-controls="file-2">
+<label class="person" for="case-2"><svg class="portrait" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#edc8af" d="M0 0h48v48H0z"/>
+    <path fill="#241f20" d="M9 29Q3 25 7 20C3 13 9 9 12 10C12 5 18 4 21 6C26 1 32 6 32 8C40 7 42 13 40 17C46 24 40 29 37 30C38 38 27 37 24 33C18 39 9 37 9 29"/>
+    <path fill="#c28861" stroke="#26221e" stroke-width="1.5" d="M18 29V37L10 40L15 51H36L40 41L29 36V29Z"/>
+    <path fill="#c28861" stroke="#241e19" stroke-width="1.5" d="M15 21Q12 18 12 23Q13 26 15 26Q18 34 24 34Q31 34 33 25Q36 25 36 21Q35 19 32 21L31 17Q26 18 24 14Q20 19 16 18Z"/>
+    <path d="M17 21l4-1m6 0 3 1M23 23l-1 3h2" fill="none" stroke="#281e16" stroke-linecap="round" stroke-width="1.3"/>
+    <path fill="#281e16" d="M19 22h1.6v2H19zm8 0h1.6v2H27z"/><path fill="#fff6d8" d="M21 28H27Q24 32 21 28M5 48Q6 40 16 37Q24 47 32 37Q43 40 44 48Z"/>
+    <g stroke="#ffd488" fill="none" stroke-width="1.3"><circle cx="14" cy="27" r="2"/><circle cx="34" cy="27" r="2"/></g>
+  </svg>
+<span class="identity"><b>Ivy Brooks</b> <small>C3 · 1 promise</small></span>
+<span class="stamp ship">Ship</span></label>
+<div class="file" id="file-2">
+<section class="record"><div class="profile">C3 · Team lead on desktop</div>
+<h3>Ivy Brooks</h3><p>Ivy invited a new host. The host accepted on mobile and still had access the next day.</p>
+<div class="remedy"><h4>What to fix</h4><p class="none">Nothing to fix as far as the rehearsal went.</p></div></section>
+<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · C3</h3><span>Evidence</span></div>
+<ul class="promises"><li><span class="pstate verified">Verified <span class="crit">Critical</span></span><span>Invite a teammate and keep their access on day two.</span><span class="ev"><a href="snapshots/S_2.json">state S_2</a></span></li></ul></section></div></div><div class="case">
+<input type="radio" name="customer" id="case-3" aria-controls="file-3">
+<label class="person" for="case-3"><svg class="portrait" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#c8d1de" d="M0 0h48v48H0z"/>
+    <path fill="#242528" d="M8 50Q8 39 21 36H28Q41 39 42 50M12 26Q6 20 11 13Q10 6 21 7Q28 1 37 8L35 11Q41 13 34 19L32 26Z"/>
+    <path fill="#fff3d8" stroke="#252627" stroke-width="1.5" d="M19 30V37L24 41L29 37V30Z M15 22Q11 19 12 24Q12 26 15 26Q15 34 23 35Q32 34 33 26C36 27 37 20 33 22L30 15Q24 20 17 18Z"/>
+    <path d="M18 21h3m5 0h3m-6 2-1 4h2m-3 2q2 2 5 0" stroke="#242528" stroke-width="1.4" stroke-linecap="round" fill="none"/><path fill="#242528" d="M18 23h2v2h-2zm9 0h2v2h-2z"/>
+    <path fill="#fff3d8" d="M13 38 18 36 24 41 18 45Z M24 41 30 36 35 39 30 45Z"/>
+  </svg>
+<span class="identity"><b>Theo Park</b> <small>C4 · 1 promise</small></span>
+<span class="stamp insufficient_evidence">Insufficient evidence</span></label>
+<div class="file" id="file-3">
+<section class="record"><div class="profile">C4 · Chef on desktop</div>
+<h3>Theo Park</h3><p>Theo uploaded a menu, but the import worker was offline.</p><p class="level">Decides</p><ul class="reasons"><li>&quot;Import dishes from a PDF menu.&quot; (C4.import) was not tested: The PDF import worker was offline.</li></ul>
+<div class="remedy"><h4>What to fix</h4><p class="none">Nothing to fix as far as the rehearsal went.</p></div></section>
+<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · C4</h3><span>Evidence</span></div>
+<ul class="promises"><li><span class="pstate untested">Untested <span class="crit">Critical</span></span><span>Import dishes from a PDF menu.</span></li></ul></section></div></div><div class="case">
+<input type="radio" name="customer" id="case-4" aria-controls="file-4">
+<label class="person" for="case-4"><svg class="portrait" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#dbceb6" d="M0 0h48v48H0z"/>
+    <path fill="#3a2a21" d="M7 17Q4 6 14 6Q17 2 23 7Q40 6 37 26Q35 34 25 35Q11 38 9 27Z"/>
+    <path fill="#ffeaca" stroke="#36271f" stroke-width="1.4" d="M18 29V37L10 40L15 51H34L39 40L29 37V29Z M13 16Q22 17 29 11L33 22Q36 18 36 23Q36 26 33 26Q29 36 22 34Q12 33 13 16Z"/>
+    <path fill="none" stroke="#36271f" stroke-width="1.4" stroke-linecap="round" d="M17 19l3-.5m5 0 3 .5M22 22l-1 4h2m-3 2q3 3 6 0"/>
+    <path fill="#36271f" d="M17 21h1.7v2.3H17zm9 0h1.7v2.3H26zM2 48Q7 39 16 37L24 41L31 37Q39 38 44 48Z"/><circle cx="33" cy="27" r="1.7" fill="#ffe5a0"/>
+  </svg>
+<span class="identity"><b>Rose Ellis</b> <small>C5 · 2 promises</small></span>
+<span class="stamp ship">Ship</span></label>
+<div class="file" id="file-4">
+<section class="record"><div class="profile">C5 · Host on mobile and desktop</div>
+<h3>Rose Ellis</h3><p>Rose saved a sesame allergy note on her phone. It was still on the booking at the host stand the next day.</p>
+<div class="remedy"><h4>What to fix</h4><p class="none">Nothing to fix as far as the rehearsal went.</p></div></section>
+<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · C5</h3><span>Evidence</span></div>
+<ul class="promises"><li><span class="pstate verified">Verified <span class="crit">Critical</span></span><span>Create a reservation from a phone.</span><span class="ev"><a href="snapshots/S_2.json">state S_2</a></span></li><li><span class="pstate verified">Verified <span class="crit">Critical</span></span><span>Save an allergy note and see it at the host stand.</span><span class="ev"><a href="snapshots/S_2.json">state S_2</a></span></li></ul></section></div></div><p class="hint">Select a customer to inspect the verdict.</p></div></section>
+<section class="block"><h2 class="sec" id="findings">Confirmed findings · 2 blockers</h2><ol class="findings"><li><span class="num">1</span><div><strong>The mobile editor says “Saved” but keeps the old price.</strong><span class="sub">C1 · Product · C1.prices</span><div class="ev"><a href="snapshots/S_0.json">state S_0 · menu.price</a><a href="snapshots/S_1.json">state S_1 · menu.save_message</a><a href="snapshots/S_2.json">state S_2 · menu.price</a></div></div></li><li><span class="num">2</span><div><strong>Large parties cannot call until the venue adds a phone number.</strong><span class="sub">C2 · Delivery · C2.groups</span><span class="tag">AFTER INTERVENTION</span><div class="ev"><a href="snapshots/S_1.json">state S_1 · bookings.call_button</a><a href="snapshots/S_1b.json">state S_1b · bookings.call_button</a><a href="snapshots/S_2.json">state S_2 · bookings.call_started</a></div></div></li></ol></section><div class="pair"><section><h2 class="sec" id="untested">Untested</h2><ul class="list untested-list"><li><strong>Import dishes from a PDF menu.</strong><small>C4 · The PDF import worker was offline.</small></li></ul></section><section><h2 class="sec" id="dismissed">Dismissed</h2><p class="empty">Nothing was dismissed.</p></section></div></main>
+<footer class="foot"><div><p>Generated by Paperfolk 0.1.0-alpha.1 from report.json. SHA-256 seal of 8 files intact at generation. Sealed inputs include the sheets, the plan and any bets.</p>
+<p><code>paperfolk check</code> computes each verdict from the promises sold and their evidence. Untested work never counts as verified.</p>
+<p>This run describes these customers in this environment. It does not predict the behavior of real people.</p></div><span class="barcode" aria-hidden="true"></span></footer>
+</div></body></html>

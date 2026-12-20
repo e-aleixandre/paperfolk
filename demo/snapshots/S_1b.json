@@ -1,0 +1,35 @@
+{
+  "paperfolk_snapshot": 1,
+  "tag": "S_1b",
+  "taken_at": "2026-12-20T08:32:48.374Z",
+  "after_intervention": true,
+  "marker": "AFTER_INTERVENTION",
+  "command": [
+    "node",
+    "reader.mjs"
+  ],
+  "format": "json",
+  "reader_sha256": {
+    "reader.mjs": "eab12865989ba662396baa62661b1ce15aeea89dcf98b811114b381b34d8e07d"
+  },
+  "data": {
+    "menu": {
+      "requested_price": 15,
+      "price": 12,
+      "save_message": "Saved",
+      "sold_out": true
+    },
+    "bookings": {
+      "phone_configured": true,
+      "call_button": true,
+      "call_started": false
+    },
+    "team": {
+      "host_access": "active"
+    },
+    "reservation": {
+      "confirmed": true,
+      "allergy": "sesame"
+    }
+  }
+}
