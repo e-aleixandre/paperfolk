@@ -10,7 +10,7 @@
 #     matches by `id`, not by position.
 set -euo pipefail
 tag="${1:?usage: snapshot.sh <tag>}"
-: "${PAPERFOLK_READ_ONLY:?run it through paperfolk snapshot}"
+: "${PAPERFOLK_READ_ONLY:?run it through npx paperfolk snapshot}"
 
 PGURL="${COMANDA_RO_URL:-postgres://paperfolk_ro@127.0.0.1:5432/comanda_rehearsal}"
 

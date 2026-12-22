@@ -19,7 +19,11 @@ function withReader(script: string, extra = ""): string {
 describe("CLI contract", () => {
   it("prints usage and rejects unknown commands, options and arguments with exit 2", () => {
     const cwd = tempDir();
-    expect(paperfolk(cwd, "--help")).toMatchObject({ code: 0 });
+    const help = paperfolk(cwd, "--help");
+    expect(help.code).toBe(0);
+    for (const command of ["init", "seal", "snapshot", "check", "report", "coverage", "compare"]) {
+      expect(help.stdout).toContain(`npx paperfolk ${command} `);
+    }
     const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
     expect(paperfolk(cwd, "--version").stdout.trim()).toMatch(
       new RegExp(`^${version.replaceAll(".", "\\.")} \\([0-9a-f]{7,}`),
@@ -36,12 +40,20 @@ describe("CLI contract", () => {
     const check = paperfolk(tempDir(), "check");
     expect(check.code).toBe(2);
     expect(check.stderr).toContain(
-      "rehearsal.yaml: missing: create the folder with paperfolk init",
+      "rehearsal.yaml: missing: create the folder with npx paperfolk init",
     );
   });
 });
 
 describe("init safety", () => {
+  it("quotes custom kit paths in the printed commands", () => {
+    const init = paperfolk(tempDir(), "init", "--out", "Sam's kit");
+    expect(init.code).toBe(0);
+    expect(init.stdout.split("\n")).toContain(
+      "  npx paperfolk seal --dry-run --dir='Sam'\\''s kit'",
+    );
+  });
+
   it("never writes into a non-empty folder without --force, and then only its templates", () => {
     const dir = tempDir();
     writeFileSync(join(dir, "mine.txt"), "do not touch");
@@ -110,7 +122,9 @@ describe("snapshot reader", () => {
     expect(paperfolk(dir, "snapshot", "../S_0").stderr).toContain("tag like S_0");
     expect(paperfolk(dir, "snapshot", "S-1").stderr).toContain('(no "-")');
     expect(paperfolk(dir, "snapshot", "S_0", "--diff", "S_0").code).toBe(2);
-    expect(paperfolk(dir, "snapshot", "S_0").stderr).toContain("no seal.json: seal the sheets");
+    expect(paperfolk(dir, "snapshot", "S_0").stderr).toContain(
+      "no seal.json: seal the sheets before the first snapshot (npx paperfolk seal)",
+    );
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_0").stderr).toContain("already exists; use another tag");
@@ -199,7 +213,7 @@ describe("evidence the checker does not take on trust", () => {
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_1").code).toBe(0);
     expect(paperfolk(dir, "check").stderr).toContain(
-      "missing snapshots/diff-S_0-S_1.txt: run paperfolk snapshot S_1 --diff S_0",
+      "missing snapshots/diff-S_0-S_1.txt: run npx paperfolk snapshot S_1 --diff S_0",
     );
     const again = paperfolk(dir, "snapshot", "S_1", "--diff", "S_0");
     expect(again.stdout).toContain(

@@ -13,43 +13,51 @@ Paperfolk comes in two parts:
 - **`SKILL.md`** — the protocol your agent follows (Claude Code, Antigravity/moa, Codex…). It
   reads the code against what was sold, sends blind customers through the product in a
   browser over two acts, and triages what they report with healthy skepticism.
-- **The `paperfolk` CLI** — five deterministic commands that act as gates the agent has to
-  pass through, plus `coverage` (aggregates several rehearsals against a product map) and
-  `compare` (what got better or worse between two runs). **It never calls a model or opens a browser**, and it computes the verdict
-  instead of letting anyone write it.
-
-## Install
-
-Requires Node.js ≥ 22.18.
-
-```bash
-npx --yes github:e-aleixandre/paperfolk --help      # run without installing
-# or, from a clone:
-pnpm install && pnpm build && pnpm link --global       # puts `paperfolk` on your PATH
-paperfolk --version                                    # version and the commit it was built from
-```
-
-`--version` (or `-v`) prints the commit `dist/` was built from, and whether `src/` had
-uncommitted changes. If it doesn't match your clone, run `pnpm build` again.
+- **The `paperfolk` CLI** — seven deterministic commands to run a rehearsal, aggregate
+  coverage across several rehearsals, and compare runs. **It never calls a model or opens
+  a browser**, and it computes the verdict instead of letting anyone write it.
 
 ## Quick start
 
+Requires Node.js ≥ 22.18. Run [`paperfolk` from npm](https://www.npmjs.com/package/paperfolk)
+with `npx`. No global install is needed.
+
 ```bash
-paperfolk init                      # creates paperfolk-rehearsal/ with SKILL.md and templates
+npx paperfolk init
+npx paperfolk seal --dry-run --dir=paperfolk-rehearsal
 cd paperfolk-rehearsal
-paperfolk seal --dry-run            # validates rehearsal.yaml and sheets/*.yaml without sealing
 ```
 
-Every command works on the current folder; from anywhere else, pass `--dir`:
-`paperfolk init --out rehearsals/launch`, then `paperfolk seal --dir rehearsals/launch`,
-`paperfolk check --dir rehearsals/launch`, and so on.
+`init` creates `paperfolk-rehearsal/` with `SKILL.md` and the templates. The dry run
+validates `rehearsal.yaml` and `sheets/*.yaml` without sealing.
 
 Then ask your agent: **"Read `SKILL.md` and run the pre-launch rehearsal for this product."**
 The skill asks for your customer sheets, seals them, brings up a local environment and
 hands you `report.html`. Add `paperfolk-rehearsal/` to your `.gitignore`: the rehearsal
 record is private.
 
+## Install
+
+**Optional global install** (then you can omit `npx`):
+
+```bash
+npm install --global paperfolk
+```
+
+**From source, for contributors** (from the cloned repo, with pnpm):
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+node dist/cli.js --version
+```
+
+`--version` (or `-v`) prints the commit `dist/` was built from, and whether `src/` had
+uncommitted changes. If it doesn't match your clone, run `pnpm build` again.
+
 ## Commands
+
+Without a global install, prefix the commands in this table with `npx`.
 
 | Command | What it does |
 | --- | --- |
@@ -92,7 +100,7 @@ The full `report.json` format is documented in `SKILL.md`.
 ## Schemas
 
 Unknown keys are an error (almost always a typo). Check your files with
-`paperfolk seal --dry-run`.
+`npx paperfolk seal --dry-run`.
 
 ### `rehearsal.yaml`
 
@@ -158,29 +166,29 @@ full reference and an example.
 - **A single feature** (1–2 sheets, one act, ~10 min): promises come from the acceptance
   criteria, and Arm A reads only the branch diff.
 - **A pre-launch rehearsal** (3–5 customers, two acts, ~30 min): the default.
-- **Full-product coverage**: `map.yaml` (template via `paperfolk init --map`) lists the
+- **Full-product coverage**: `map.yaml` (template via `npx paperfolk init --map`) lists the
   product's capabilities; each rehearsal is a regular folder whose promises cite their
   `capability`, and `paperfolk coverage` aggregates them into `coverage.html`:
 
 ```bash
-paperfolk coverage --map map.yaml --runs rehearsals/onboarding,rehearsals/floor,rehearsals/stock
+npx paperfolk coverage --map map.yaml --runs rehearsals/onboarding,rehearsals/floor,rehearsals/stock
 ```
 
-- **Evolution between runs**: `paperfolk compare --before rehearsals/2026-12-01 --after rehearsals/2026-12-15 --out compare.html`
+- **Evolution between runs**: `npx paperfolk compare --before rehearsals/2026-12-01 --after rehearsals/2026-12-15 --out compare.html`
   (or with `--map` for coverage runs) shows what was fixed and what regressed.
 
 ## Full-product rehearsal, wave by wave
 
-1. **Map once.** Run `paperfolk init --map --out rehearsals/onboarding`. Review the generated
+1. **Map once.** Run `npx paperfolk init --map --out rehearsals/onboarding`. Review the generated
    map with the owner and move `rehearsals/onboarding/map.yaml` to `map.yaml` in the project
    root. Keep capability and promise IDs stable so evidence stays comparable.
-2. **Split by domain.** Give each wave its own folder (`paperfolk init --out rehearsals/floor`),
+2. **Split by domain.** Give each wave its own folder (`npx paperfolk init --out rehearsals/floor`),
    1–3 customer sheets, and a `capability` from the shared map on each promise. Seal, take
    snapshots, run `check`, then `report`. Use `coverage` to pick the next critical gap.
 3. **Re-test after fixes.** Keep baseline folders intact. Record fresh waves in new folders:
 
 ```bash
-paperfolk compare --map map.yaml --out compare.html \
+npx paperfolk compare --map map.yaml --out compare.html \
   --before rehearsals/onboarding,rehearsals/floor,rehearsals/stock \
   --after  rehearsals/onboarding-2,rehearsals/floor-2,rehearsals/stock
 ```
@@ -214,7 +222,7 @@ only to explain a genuine blind spot, not to excuse a missing write. It appears 
 
 ### Sharing and secrets
 
-`paperfolk report --embed` inlines screenshot previews: PNG, JPEG, GIF, WebP or static SVG,
+`npx paperfolk report --embed` inlines screenshot previews: PNG, JPEG, GIF, WebP or static SVG,
 up to 8 MiB each and 32 MiB across all previews. Only regular files under `screenshots/`
 are allowed, never symlinks. Snapshot and diff citations become text, not attachments.
 Without `--embed`, evidence stays linked to the rehearsal folder.

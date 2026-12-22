@@ -38,7 +38,7 @@ describe("checkReport · intact record", () => {
 describe("checkReport · seal and files", () => {
   it("requires the seal and the report", () => {
     expect(problemsOf(input({ seal: null, report: null }))).toEqual([
-      "seal.json: missing: run paperfolk seal before opening the browser",
+      "seal.json: missing: run npx paperfolk seal before opening the browser",
       "report.json: missing: the stage manager writes it when closing the rehearsal (see SKILL.md, Phase 4)",
     ]);
     expect(problemsOf(input({ seal: null }))).toHaveLength(1);
@@ -198,14 +198,14 @@ describe("checkReport · evidence", () => {
       `${at}[1]: src/app.ts:101 points past the end of src/app.ts (100 lines)`,
       `${at}[2]: the range of src/app.ts:20-10 runs backwards`,
       `${at}[3]: src/missing.ts does not exist in the repository`,
-      `${at}[4]: missing snapshots/S_9.json: run paperfolk snapshot S_9`,
+      `${at}[4]: missing snapshots/S_9.json: run npx paperfolk snapshot S_9`,
       `${at}[5]: snapshot S_1 does not contain "summary.chairs" (there is no "chairs")`,
       `${at}[6]: missing snapshots/S_3.json`,
       `${at}[7]: the diff S_0 → S_1 has no change in "accounts[id=other]": it changes "accounts[id=t].tables[id=1]", "summary.tables"`,
       `${at}[8]: S_1 is not earlier than S_0: a diff goes from the earlier snapshot to the later one`,
       `${at}[9]: missing snapshots/S_8.json and snapshots/S_9.json`,
       `${at}[10]: the diff S_0 → S_1 has no change in "captured_at": it changes "accounts[id=t].tables[id=1]", "summary.tables"`,
-      `${at}[11]: missing snapshots/diff-S_1-S_2.txt: run paperfolk snapshot S_2 --diff S_1`,
+      `${at}[11]: missing snapshots/diff-S_1-S_2.txt: run npx paperfolk snapshot S_2 --diff S_1`,
     ]);
   });
 

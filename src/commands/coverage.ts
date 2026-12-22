@@ -67,7 +67,7 @@ export async function loadRun(
   const { loaded, result } = checked;
   if (!result.ok) {
     throw new UsageError([
-      `${shown}: invalid report (${result.problems.length} problem(s)); fix it with paperfolk check`,
+      `${shown}: invalid report (${result.problems.length} problem(s)); inspect it with npx paperfolk check from that rehearsal folder`,
       ...result.problems.map((p) => `  ${formatProblem(p)}`),
     ]);
   }

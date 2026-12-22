@@ -1,6 +1,6 @@
 # Product map (optional): only to measure how much of the product several
 # rehearsals cover, with
-# `paperfolk coverage --map map.yaml --runs rehearsals/a,rehearsals/b`.
+# `npx paperfolk coverage --map map.yaml --runs rehearsals/a,rehearsals/b`.
 # One row per business capability that can fail on its own. No clicks, routes
 # or selectors. Arm A drafts it by reading routes, role menus, background jobs
 # and integrations, and the owner corrects it before the first rehearsal.

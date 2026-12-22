@@ -18,23 +18,23 @@ import { EXIT, type Io, VERSION } from "./io.js";
 const USAGE = `paperfolk ${VERSION} · pre-launch dress rehearsal
 
 Usage:
-  paperfolk init [--out <dir>] [--force] [--map]  create the rehearsal folder and SKILL.md
-                                                  (--map adds map.yaml)
-  paperfolk seal [--dir <dir>] [--force] [--dry-run]
-                                                  validate and seal sheets, bets and arm-a.md
-                                                  (--dry-run only validates, writes nothing)
-  paperfolk snapshot <tag> [--dir <dir>] [--diff <prior-tag>] [--after-intervention]
-                                                  read the state (read-only) and compare it
-  paperfolk check [--dir <dir>] [--json]          judge report.json and compute the verdict
-  paperfolk report [--dir <dir>] [--out <file>] [--embed]
-                                                  render report.html (--embed inlines screenshots)
-  paperfolk coverage --map <map.yaml> --runs <dir1,dir2,...> [--out <file>] [--json]
-                                                  add up several rehearsals against the map: coverage.html
-  paperfolk compare --before <dir> --after <dir> [--out <file>] [--json]
-  paperfolk compare --map <map.yaml> --before <dir1,...> --after <dir1,...> [--out <file>] [--json]
-                                                  what got better or worse between two runs
-                                                  (--out writes compare.html)
-  paperfolk --version, -v                         version and commit of the binary
+  npx paperfolk init [--out <dir>] [--force] [--map]   create the rehearsal folder and SKILL.md
+                                                      (--map adds map.yaml)
+  npx paperfolk seal [--dir <dir>] [--force] [--dry-run]
+                                                      validate and seal sheets, bets and arm-a.md
+                                                      (--dry-run only validates, writes nothing)
+  npx paperfolk snapshot <tag> [--dir <dir>] [--diff <prior-tag>] [--after-intervention]
+                                                      read the state (read-only) and compare it
+  npx paperfolk check [--dir <dir>] [--json]           judge report.json and compute the verdict
+  npx paperfolk report [--dir <dir>] [--out <file>] [--embed]
+                                                      render report.html (--embed inlines screenshots)
+  npx paperfolk coverage --map <map.yaml> --runs <dir1,dir2,...> [--out <file>] [--json]
+                                                      add up several rehearsals against the map: coverage.html
+  npx paperfolk compare --before <dir> --after <dir> [--out <file>] [--json]
+  npx paperfolk compare --map <map.yaml> --before <dir1,...> --after <dir1,...> [--out <file>] [--json]
+                                                      what got better or worse between two runs
+                                                      (--out writes compare.html)
+  npx paperfolk --version, -v                          version and commit of the binary
 
 Exit codes: compare: 0 no regressions · 1 at least one regression · 2 error.
 Otherwise: 0 ship (with or without help) · 1 at least one customer: do not ship ·

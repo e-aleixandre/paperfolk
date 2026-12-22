@@ -69,6 +69,10 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     const work = tempDir();
     const init = paperfolk(work, "init");
     expect(init.code).toBe(0);
+    expect(init.stdout.match(/^ {2}npx paperfolk .+$/gm)).toEqual([
+      "  npx paperfolk seal --dry-run --dir=paperfolk-rehearsal",
+      "  npx paperfolk seal --dir=paperfolk-rehearsal",
+    ]);
     const dir = join(work, "paperfolk-rehearsal");
     for (const file of [
       "rehearsal.yaml",
@@ -79,7 +83,13 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     ]) {
       expect(existsSync(join(dir, file)), file).toBe(true);
     }
-    expect(readFileSync(join(dir, "SKILL.md"), "utf8")).toContain("Phase 4 · Skeptical triage");
+    const skill = readFileSync(join(dir, "SKILL.md"), "utf8");
+    const [intro, phases] = skill.split("## Phase 0");
+    const phaseZero = phases?.split("## Phase 1")[0];
+    expect(intro).toContain("`npx paperfolk seal --dry-run`");
+    expect(phaseZero).toContain("Work in the existing rehearsal folder");
+    expect(phaseZero).not.toContain("paperfolk init");
+    expect(skill).toContain("Phase 4 · Skeptical triage");
 
     writeFileSync(join(dir, "snapshot.sh"), READER, { mode: 0o755 });
     expect(paperfolk(dir, "seal").code).toBe(0);
@@ -101,6 +111,7 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(0);
     expect(check.stdout).toContain("C1 · Harbor Tavern: ship_with_help");
+    expect(check.stdout).toContain("Next: npx paperfolk report --dir=.");
     expect(json(paperfolk(dir, "check", "--json"))).toMatchObject({
       ok: true,
       exit: 0,

@@ -16,7 +16,7 @@ import {
 } from "../fsx.js";
 import { checkoutNotices, reposOf } from "../git.js";
 import { isImageInside } from "../images.js";
-import { EXIT, type Io } from "../io.js";
+import { EXIT, type Io, shellArg } from "../io.js";
 import {
   currentManifest,
   type LoadedRehearsal,
@@ -193,6 +193,7 @@ export async function checkCommand(args: CheckArgs, io: Io): Promise<number> {
     for (const condition of s.computed.conditions) io.out(`  condition: ${condition}`);
   }
   for (const notice of result.notices) io.err(`notice: ${notice}`);
-  io.out(`Report checks out. Next: paperfolk report --dir ${relative(io.cwd, args.dir) || "."}`);
+  const dirArg = `--dir=${shellArg(relative(io.cwd, args.dir) || ".")}`;
+  io.out(`Report checks out. Next: npx paperfolk report ${dirArg}`);
   return result.exit;
 }

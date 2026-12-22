@@ -170,7 +170,7 @@ function diffProblem(
     return `${from} is not earlier than ${to}: a diff goes from the earlier snapshot to the later one`;
   }
   if (!ctx.input.probe.diffFile(from, to)) {
-    return `missing snapshots/diff-${from}-${to}.txt: run paperfolk snapshot ${to} --diff ${from}`;
+    return `missing snapshots/diff-${from}-${to}.txt: run npx paperfolk snapshot ${to} --diff ${from}`;
   }
   const changes = changesOf(before, after, ctx);
   const paths = changes.map((c) => c.path);
@@ -202,7 +202,7 @@ function evidenceProblem(evidence: Evidence, ctx: Ctx): string | null {
     case "snapshot": {
       const found = snapshotOf(ctx, evidence.tag);
       if (found === undefined) {
-        return `missing snapshots/${evidence.tag}.json: run paperfolk snapshot ${evidence.tag}`;
+        return `missing snapshots/${evidence.tag}.json: run npx paperfolk snapshot ${evidence.tag}`;
       }
       return fieldProblem(found, evidence.field, evidence.tag);
     }
@@ -361,7 +361,7 @@ function checkFindings(report: Report, ctx: Ctx): void {
 
 function parseSeal(input: CheckInput, ctx: Ctx): Seal | null {
   if (input.seal === null) {
-    add(ctx, "seal.json", "missing: run paperfolk seal before opening the browser");
+    add(ctx, "seal.json", "missing: run npx paperfolk seal before opening the browser");
     return null;
   }
   const parsed: Parsed<Seal> = parseWith(SealSchema, input.seal, "seal.json");

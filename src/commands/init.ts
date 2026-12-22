@@ -2,7 +2,7 @@ import { chmod, mkdir, readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertPlainDir, codeOf, UsageError, writeAtomic } from "../fsx.js";
-import { EXIT, type Io } from "../io.js";
+import { EXIT, type Io, shellArg } from "../io.js";
 
 // paperfolk init: the starting kit of a rehearsal. The templates are static
 // files shipped with the package and copied as they are. A folder that holds
@@ -69,8 +69,10 @@ export async function initCommand(args: InitArgs, io: Io): Promise<number> {
   io.out("");
   io.out("Next: ask your agent to read");
   io.out(`  ${join(shown, "SKILL.md")}`);
-  io.out("and follow its phases. When the sheets are ready:");
-  io.out(`  paperfolk seal --dry-run --dir ${shown}   (validates only)`);
-  io.out(`  paperfolk seal --dir ${shown}`);
+  io.out("and follow its phases. To validate the kit without sealing:");
+  const dirArg = `--dir=${shellArg(shown)}`;
+  io.out(`  npx paperfolk seal --dry-run ${dirArg}`);
+  io.out("When the sheets are ready, seal them:");
+  io.out(`  npx paperfolk seal ${dirArg}`);
   return EXIT.ok;
 }

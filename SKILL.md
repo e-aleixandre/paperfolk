@@ -15,6 +15,9 @@ triangulate what they report and write `report.json`. **You don't decide the ver
 you do that with your own tools. This protocol comes from three real rehearsals on internal
 products.
 
+If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
+`npx paperfolk seal --dry-run`).
+
 ## Non-negotiable rules
 
 1. **Blindness.** A blind customer only sees their task in business language, the URL and
@@ -43,9 +46,8 @@ products.
 
 ## Phase 0 · Prepare (≈5 min)
 
-1. Run `paperfolk init --out paperfolk-rehearsal` and work inside it
-   (`cd paperfolk-rehearsal`). Add the folder to the repo's `.gitignore`: the rehearsal
-   record is private.
+1. Work in the existing rehearsal folder containing this `SKILL.md` and `rehearsal.yaml`.
+   Add the folder to the repo's `.gitignore`: the rehearsal record is private.
 2. With the team, write **one sheet per customer** in `sheets/` (copy `sheet-1.yaml`): who
    they are; their starting point (empty account, preloaded…); roles and devices (`desktop`,
    `tablet` or `mobile` — one person with two devices is two roles but a single blind

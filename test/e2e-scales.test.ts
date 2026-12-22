@@ -276,6 +276,7 @@ describe("phase 3 · coverage of two rehearsals", () => {
     const invalid = paperfolk(work, "coverage", "--map", "map.yaml", "--runs", "launch");
     expect(invalid.code).toBe(2);
     expect(invalid.stderr).toContain("launch: invalid report");
+    expect(invalid.stderr).toContain("inspect it with npx paperfolk check");
     const twice = paperfolk(work, "coverage", "--map", "map.yaml", "--runs", "feature,./feature");
     expect(twice.stderr).toContain("is the same rehearsal as feature");
     expect(paperfolk(work, "coverage", "--runs", "feature").code).toBe(2);

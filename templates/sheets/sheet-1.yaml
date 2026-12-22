@@ -1,7 +1,7 @@
 # Customer sheet: one real (or realistic) customer you could have tomorrow.
 # Business only: who they are, what they were sold and what they must achieve.
 # No routes, selectors or interface hints: the blind customer cannot see the code.
-# Check it without sealing: paperfolk seal --dry-run
+# Check it without sealing: npx paperfolk seal --dry-run
 #
 # Required: version, id, customer, profile, starting_point, roles (at least 1),
 # promises (at least 1) and day_1 (at least 1). day_2 is optional (feature

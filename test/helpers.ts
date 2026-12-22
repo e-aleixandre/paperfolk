@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // End-to-end helpers: every command is run through the compiled binary,
-// exactly as a team would run it after `npx paperfolk`.
+// without invoking a package manager in each test.
 
 export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const CLI = join(ROOT, "dist", "cli.js");

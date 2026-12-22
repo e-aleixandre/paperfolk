@@ -1,7 +1,7 @@
 # Paperfolk · pre-launch dress rehearsal.
 # It answers "what happens if we ship to these customers tomorrow?". Fill it in
 # before sealing (paperfolk seal): after that, every change is recorded.
-# Check it without sealing: paperfolk seal --dry-run
+# Check it without sealing: npx paperfolk seal --dry-run
 #
 # Required: version, product.name, product.revision, timezone and snapshot
 # (command, read_only, read_only_how). Everything else is optional. An unknown

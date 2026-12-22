@@ -49,9 +49,10 @@ describe("kit and SKILL.md", () => {
     expect(result.ok ? result.sheets[0]?.computed.verdict : result.problems).toBe("do_not_ship");
   });
 
-  it("is copied by init and lists the five commands in the README", () => {
+  it("documents npm and all seven CLI commands in the README", () => {
     const readme = read("README.md");
-    for (const command of ["init", "seal", "snapshot", "check", "report"]) {
+    expect(readme).toContain("npx paperfolk init");
+    for (const command of ["init", "seal", "snapshot", "check", "report", "coverage", "compare"]) {
       expect(readme).toContain(`paperfolk ${command}`);
     }
   });

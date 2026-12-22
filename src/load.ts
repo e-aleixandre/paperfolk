@@ -39,7 +39,7 @@ async function loadRehearsalFile(root: string): Promise<Loaded<Rehearsal>> {
     return {
       value: null,
       problems: [
-        { where: "rehearsal.yaml", message: "missing: create the folder with paperfolk init" },
+        { where: "rehearsal.yaml", message: "missing: create the folder with npx paperfolk init" },
       ],
     };
   }
