@@ -85,10 +85,14 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     }
     const skill = readFileSync(join(dir, "SKILL.md"), "utf8");
     const [intro, phases] = skill.split("## Phase 0");
-    const phaseZero = phases?.split("## Phase 1")[0];
+    const phaseZero = phases?.split("## Phase 1")[0]?.replace(/\s+/g, " ");
     expect(intro).toContain("`npx paperfolk seal --dry-run`");
-    expect(phaseZero).toContain("Work in the existing rehearsal folder");
-    expect(phaseZero).not.toContain("paperfolk init");
+    expect(phaseZero).toContain(
+      "If the folder for this rehearsal already contains `rehearsal.yaml`, continue there without running `init`.",
+    );
+    expect(phaseZero).toContain(
+      "Otherwise, create a kit with `npx paperfolk init` and work inside the new folder.",
+    );
     expect(skill).toContain("Phase 4 · Skeptical triage");
 
     writeFileSync(join(dir, "snapshot.sh"), READER, { mode: 0o755 });

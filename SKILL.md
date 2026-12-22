@@ -46,7 +46,9 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
 
 ## Phase 0 · Prepare (≈5 min)
 
-1. Work in the existing rehearsal folder containing this `SKILL.md` and `rehearsal.yaml`.
+1. If the folder for this rehearsal already contains `rehearsal.yaml`, continue there without
+   running `init`. Otherwise, create a kit with `npx paperfolk init` and work inside the new
+   folder.
    Add the folder to the repo's `.gitignore`: the rehearsal record is private.
 2. With the team, write **one sheet per customer** in `sheets/` (copy `sheet-1.yaml`): who
    they are; their starting point (empty account, preloaded…); roles and devices (`desktop`,
