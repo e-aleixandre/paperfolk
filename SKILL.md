@@ -46,10 +46,13 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
 
 ## Phase 0 · Prepare (≈5 min)
 
-1. If the folder for this rehearsal already contains `rehearsal.yaml`, continue there without
-   running `init`. Otherwise, create a kit with `npx paperfolk init` and work inside the new
-   folder.
-   Add the folder to the repo's `.gitignore`: the rehearsal record is private.
+1. If you were given a new kit (`rehearsal.yaml` but no `seal.json` or `report.json`), or are
+   resuming this same unfinished rehearsal, continue in that folder without running `init`.
+   For any other rehearsal, create a new folder: `npx paperfolk init`, or
+   `npx paperfolk init --out <new-folder>` if `paperfolk-rehearsal/` already exists.
+   Never reuse a finished rehearsal's folder or run `init --force` on it.
+   Add the actual rehearsal folder path to the repo's `.gitignore`: the rehearsal record
+   is private.
 2. With the team, write **one sheet per customer** in `sheets/` (copy `sheet-1.yaml`): who
    they are; their starting point (empty account, preloaded…); roles and devices (`desktop`,
    `tablet` or `mobile` — one person with two devices is two roles but a single blind

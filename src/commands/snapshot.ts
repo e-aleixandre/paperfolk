@@ -209,7 +209,7 @@ export async function snapshotCommand(args: SnapshotArgs, io: Io): Promise<numbe
   }
   if ((await readInside(args.dir, "seal.json")) === null) {
     throw new UsageError([
-      "no seal.json: seal the sheets before the first snapshot (npx paperfolk seal)",
+      "no seal.json: seal the sheets before the first snapshot. From the rehearsal folder, run npx paperfolk seal",
     ]);
   }
   const snapshot = await take(args, tag, rehearsal);

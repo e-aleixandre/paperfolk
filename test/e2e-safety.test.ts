@@ -123,7 +123,7 @@ describe("snapshot reader", () => {
     expect(paperfolk(dir, "snapshot", "S-1").stderr).toContain('(no "-")');
     expect(paperfolk(dir, "snapshot", "S_0", "--diff", "S_0").code).toBe(2);
     expect(paperfolk(dir, "snapshot", "S_0").stderr).toContain(
-      "no seal.json: seal the sheets before the first snapshot (npx paperfolk seal)",
+      "no seal.json: seal the sheets before the first snapshot. From the rehearsal folder, run npx paperfolk seal",
     );
     expect(paperfolk(dir, "seal").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
@@ -213,7 +213,7 @@ describe("evidence the checker does not take on trust", () => {
     expect(paperfolk(dir, "snapshot", "S_0").code).toBe(0);
     expect(paperfolk(dir, "snapshot", "S_1").code).toBe(0);
     expect(paperfolk(dir, "check").stderr).toContain(
-      "missing snapshots/diff-S_0-S_1.txt: run npx paperfolk snapshot S_1 --diff S_0",
+      "missing snapshots/diff-S_0-S_1.txt: from the rehearsal folder, run npx paperfolk snapshot S_1 --diff S_0",
     );
     const again = paperfolk(dir, "snapshot", "S_1", "--diff", "S_0");
     expect(again.stdout).toContain(

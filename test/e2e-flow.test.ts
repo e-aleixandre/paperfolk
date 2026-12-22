@@ -88,10 +88,13 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     const phaseZero = phases?.split("## Phase 1")[0]?.replace(/\s+/g, " ");
     expect(intro).toContain("`npx paperfolk seal --dry-run`");
     expect(phaseZero).toContain(
-      "If the folder for this rehearsal already contains `rehearsal.yaml`, continue there without running `init`.",
+      "If you were given a new kit (`rehearsal.yaml` but no `seal.json` or `report.json`), or are resuming this same unfinished rehearsal, continue in that folder without running `init`.",
     );
     expect(phaseZero).toContain(
-      "Otherwise, create a kit with `npx paperfolk init` and work inside the new folder.",
+      "For any other rehearsal, create a new folder: `npx paperfolk init`, or `npx paperfolk init --out <new-folder>` if `paperfolk-rehearsal/` already exists.",
+    );
+    expect(phaseZero).toContain(
+      "Never reuse a finished rehearsal's folder or run `init --force` on it.",
     );
     expect(skill).toContain("Phase 4 · Skeptical triage");
 

@@ -1,6 +1,6 @@
 # Frozen bets
 
-Write them **before** sealing (`paperfolk seal`) and before any blind customer
+Write them **before** sealing (`npx paperfolk seal`) and before any blind customer
 opens a browser. After that they are not touched: the seal checks it.
 They are optional: if the owner will not give any (or this is a single-feature
 test), delete this file. If you seal it with the `<…>` placeholders unfilled,
