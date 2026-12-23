@@ -408,8 +408,8 @@ export function checkReport(input: CheckInput): CheckResult {
     seal?.complaints_required === true
       ? checkComplaints(input.diaries, sheets, parsed.value)
       : null;
-  if (complaints === null) ctx.notices.push(COMPLAINTS_NOT_CHECKED);
-  else ctx.problems.push(...complaints.problems);
+  ctx.problems.push(...(complaints?.problems ?? []));
+  ctx.notices.push(...(complaints?.notices ?? [COMPLAINTS_NOT_CHECKED]));
   if (seal === null || ctx.problems.length > 0) return { ok: false, problems: ctx.problems };
   const { problems, notices } = coherence({
     seal,

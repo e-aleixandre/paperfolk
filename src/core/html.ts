@@ -22,9 +22,10 @@ function isHtml(part: Part): part is Html {
 }
 
 // Web routes are evidence, not disk paths. Only redact known filesystem
-// roots, including relative paths that climb out through the machine root.
+// roots, including relative paths that climb out through the machine root and
+// paths inside Markdown emphasis.
 const LOCAL_PATH =
-  /(?<=^|[\s([{:=<>"'`])(?:file:\/\/\/|[a-z]:[/\\]|\\\\|(?:\/|(?:\.\.\/)+)(?:home|Users|private|var|tmp|opt|srv|etc|usr|root|mnt|Volumes|nix|run|workspaces?)\/)[^\s,;()\]}<>"'`]+(?<![.:!?…])/gi;
+  /(?<=(?:^|[\s([{:=<>"'`])[*_~]{0,5})(?:file:\/\/\/|[a-z]:[/\\]|\\\\|(?:\/|(?:\.\.\/)+)(?:home|Users|private|var|tmp|opt|srv|etc|usr|root|mnt|Volumes|nix|run|workspaces?)\/)[^\s,;()\]}<>"'`]+(?<![.:!?…*_~])/gi;
 
 export function publicText(text: string): string {
   return text.replace(LOCAL_PATH, "[local path]");

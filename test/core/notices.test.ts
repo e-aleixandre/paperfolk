@@ -73,6 +73,11 @@ describe("portable metadata", () => {
     expect(publicText("See /var/tmp/session.json. Try /workspaces/demo?!")).toBe(
       "See [local path]. Try [local path]?!",
     );
+    expect(publicText("**/home/alice/x.png**, _/tmp/a_b.log_. ~~**/Users/bob/c**~~")).toBe(
+      "**[local path]**, _[local path]_. ~~**[local path]**~~",
+    );
+    const kept = "**/settings/team** _/api/v1/orders_ src/**/home/page.ts";
+    expect(publicText(kept)).toBe(kept);
   });
 
   it("never displays a home directory reached through parent segments", () => {

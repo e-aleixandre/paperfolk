@@ -119,9 +119,10 @@ Work the way that person would. Keep a diary at <path>: what you tried, what wor
 didn't and why, with a screenshot at every step that matters (save them in <screenshots
 folder>). Don't make up anything you didn't see.
 End the diary with a section headed exactly "## Complaints" (in English, whatever language
-you write in): a numbered list (1., 2., 3.…) of anything that failed, confused you or made
-you distrust the product, one complaint per number. Indent any extra lines of a complaint.
-If there was nothing, write only None.
+you write in); nothing goes after it. List anything that failed, confused you or made you
+distrust the product, one complaint per number, numbered 1., 2., 3.… at the left margin.
+Indent any extra lines of a complaint and use bullets, not numbers, for its steps. If there
+was nothing, write only None.
 ```
 
 The customer works in their own box (e.g. `/tmp/work-C1` — use a neutral name that doesn't
@@ -130,8 +131,7 @@ folder; ask for `diary-day<N>.md` and `screenshots/` at the root of the box. At 
 each act, **you copy** their diary to `diaries/<sheet>-day<N>.md` and their screenshots to
 `screenshots/<sheet>/` inside the rehearsal folder: `check` only accepts screenshots stored
 there that are real images. If a sheet has several customers, add the role
-(`C1-day1-waiter.md`). If a diary lacks the `## Complaints` section or `check` can't read it,
-ask that customer to fix it: never write complaints for them.
+(`C1-day1-waiter.md`).
 
 1. **Act 1 (Day 1).** When it ends: `paperfolk snapshot S_1 --diff S_0`.
 2. **The stage manager's night.** Read the diaries and the diff. If a customer got stuck and
@@ -144,6 +144,12 @@ ask that customer to fix it: never write complaints for them.
    tasks. When it ends: `paperfolk snapshot S_2 --diff S_1b` (or `--diff S_1` if there was no
    intervention). If you're missing a diff between two existing snapshots,
    `paperfolk snapshot <tag> --diff <previous>` just recomputes it.
+
+**Before ending a customer's session**, check that each diary has its `## Complaints` section
+in the format above; if not, ask that customer to fix it. If they are gone, correct only
+unambiguous numbering, headings or indentation and keep their words: never invent complaints
+or write `None` for them. If content is missing, recover the customer or repeat the act;
+otherwise leave the rehearsal unfinished.
 
 ## Phase 4 · Skeptical triage, report and teardown (≈5 min)
 
@@ -164,7 +170,7 @@ ask that customer to fix it: never write complaints for them.
    the `complaints` of a finding or a dismissed item (if it is true but intended, or never
    promised, use `false_positive` and explain it in `reason`). `check` rejects the report while
    one is cited nowhere, but it can't tell whether the triage is right or the list complete:
-   read the whole diary.
+   read the whole diary and triage the problems it tells too, listed or not.
 2. **The state of every promise** on every sheet:
    - `verified`: the customer got it done and the evidence backs it up. When the evidence
      doesn't cover the whole promise, write what it doesn't cover in `note` — `report.html`

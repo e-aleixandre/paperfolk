@@ -281,6 +281,9 @@ these customers in this environment, with evidence.
 
 ## Using it from your agent
 
+If you install the skill outside the rehearsal folder, refresh that copy of `SKILL.md` every
+time you upgrade Paperfolk.
+
 - **Claude Code**: install the skill at `.claude/skills/paperfolk-rehearse/SKILL.md` in your
   repo (or in `~/.claude/skills/`). Arm A and each blind customer run as subagents, each with
   its own Playwright browser and no repo or terminal tools.

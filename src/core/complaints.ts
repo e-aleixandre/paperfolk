@@ -29,33 +29,39 @@ type Parsed =
   | { readonly ok: false; readonly line: number | null; readonly message: string };
 
 const HEADING = "## Complaints";
-const ITEM = /^(\d+)\.(?:\s+(.*))?$/;
+const ITEM = /^(\d+)\.(\s.*)?$/s;
 const NESTED_NUMBER = /^\s+\d+[.)](?:\s|$)/;
-// A code fence, also when it opens on the line of a list item. Backticks
-// after the opening ones make it inline code instead.
-const FENCE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}(?!.*`)|~{3,})/;
+// A code fence, also when it opens on the line of a list item.
+const FENCE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}|~{3,})(.*)/;
 
 const bad = (line: number | null, message: string): Parsed => ({ ok: false, line, message });
 
-/** Which lines are inside a code block, and the line of a block that never closes. */
-function codeBlocks(lines: ReadonlyArray<string>): { inside: boolean[]; open: number | null } {
-  const inside: boolean[] = [];
+type Line = { readonly text: string; readonly at: number; readonly code: boolean };
+
+function openingFence(line: string): string {
+  const [, mark = "", rest = ""] = FENCE.exec(line) ?? [];
+  // Backticks after the opening ones make it inline code instead.
+  return mark.startsWith("`") && rest.includes("`") ? "" : mark;
+}
+
+/** The lines of a diary, and the number of one that opens a code block that never closes. */
+function readLines(diary: string): { lines: Line[]; open: number | null } {
+  const lines: Line[] = [];
   let mark = "";
   let open = 0;
-  for (const [index, line] of lines.entries()) {
-    inside.push(mark !== "");
-    const text = line.trim();
+  for (const text of diary.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
+    const at = lines.length + 1;
+    lines.push({ text, at, code: mark !== "" });
+    const bare = text.trim();
     if (mark === "") {
-      mark = FENCE.exec(line)?.[1] ?? "";
-      open = index + 1;
-    } else if (text.startsWith(mark) && text === mark.charAt(0).repeat(text.length)) {
+      mark = openingFence(text);
+      open = at;
+    } else if (bare.startsWith(mark) && bare === mark.charAt(0).repeat(bare.length)) {
       mark = "";
     }
   }
-  return { inside, open: mark === "" ? null : open };
+  return { lines, open: mark === "" ? null : open };
 }
-
-type Line = { readonly text: string; readonly at: number; readonly code: boolean };
 
 function parseItems(body: ReadonlyArray<Line>): Parsed {
   const complaints: Complaint[] = [];
@@ -96,30 +102,27 @@ function parseItems(body: ReadonlyArray<Line>): Parsed {
 
 /** The complaints listed in a diary, or the first reason they cannot be read. */
 export function parseComplaints(diary: string): Parsed {
-  const lines = diary.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/);
-  const { inside, open } = codeBlocks(lines);
+  const { lines, open } = readLines(diary);
   if (open !== null) return bad(open, "opens a code block that is never closed: close it");
-  const headings = lines.flatMap((line, index) =>
-    inside[index] !== true && line.trimEnd() === HEADING ? [index] : [],
-  );
-  const [start, again] = headings;
-  if (start === undefined) {
+  const start = lines.findIndex(({ text, code }) => !code && text.trimEnd() === HEADING);
+  if (start < 0) {
     return bad(
       null,
       `has no "${HEADING}" section: ask that customer to add it at the end, with a numbered list or None`,
     );
   }
-  if (again !== undefined) {
-    return bad(again + 1, `repeats the "${HEADING}" section: keep only one`);
-  }
-  const rest = lines.map((text, index) => ({ text, at: index + 1, code: inside[index] === true }));
-  const after = rest.slice(start + 1);
-  const end = after.findIndex(({ text, code }) => !code && /^##?(?:\s|$)/.test(text));
-  const body = after.slice(0, end < 0 ? undefined : end).filter(({ text }) => text.trim() !== "");
+  const body = lines.slice(start + 1).filter(({ text }) => text.trim() !== "");
   if (body.length === 0) {
     return bad(
       start + 1,
       `the "${HEADING}" section is empty: ask that customer to list their complaints or write None`,
+    );
+  }
+  const later = body.find(({ text, code }) => !code && /^\s*#{1,6}(?:\s|$)/.test(text));
+  if (later !== undefined) {
+    return bad(
+      later.at,
+      `the "${HEADING}" section must be last: move any other section before it, or join this one to the list if it holds complaints`,
     );
   }
   if (body.length === 1 && body.every(({ text }) => /^none\.?\s*$/i.test(text))) {
@@ -130,31 +133,70 @@ export function parseComplaints(diary: string): Parsed {
 
 const MAX_QUOTE = 100;
 
-// Text of a record on one line, with no terminal control codes or local paths.
-const plain = (text: string): string => publicText(text.replace(/[\s\p{Cc}]+/gu, " ").trim());
+// Text or file names of a record on one line, with nothing that acts on the
+// terminal and no local paths. The secret guard reads line by line, so a
+// credential wrapped over two lines only shows up once they are joined.
+function plain(text: string): string {
+  const flat = text
+    .replace(/\p{Bidi_Control}+/gu, "")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+  return secretKinds(flat).length > 0
+    ? "text withheld: it looks like a credential"
+    : publicText(flat);
+}
 
-// The secret guard reads line by line, so a credential wrapped over two lines
-// only shows up once they are joined.
 function quote(complaint: Complaint): string {
   const text = plain(complaint.parts.join(" "));
-  if (secretKinds(text).length > 0) return "text withheld: it looks like a credential";
-  const chars = Array.from(text);
-  return `“${chars.length > MAX_QUOTE ? `${chars.slice(0, MAX_QUOTE).join("").trimEnd()}…` : text}”`;
+  const short = Array.from(text).slice(0, MAX_QUOTE).join("").trimEnd();
+  return `“${short}${short === text ? "" : "…"}”`;
 }
 
 const nameOf = (file: string): string => file.slice("diaries/".length, -".md".length);
 
-// "C1-day2", or "C1-day2-waiter" when a sheet has several customers.
-const isDiaryOf = (sheet: string, file: string): boolean => {
-  const prefix = `diaries/${sheet}-day`;
-  return file.startsWith(prefix) && /^\d+(?:-[^/]+)?\.md$/.test(file.slice(prefix.length));
-};
+// The day of "C1-day2.md", or of "C1-day2-waiter.md" when a sheet has several
+// customers; -1 when the file is not a diary of that sheet.
+function dayOf(id: string, file: string): number {
+  const prefix = `diaries/${id}-day`;
+  const rest = file.startsWith(prefix) ? file.slice(prefix.length) : "";
+  return Number(/^(\d+)(?:-[^/]+)?\.md$/.exec(rest)?.[1] ?? -1);
+}
+
+function checkDays(
+  files: ReadonlyArray<DiaryFile>,
+  sheets: ReadonlyArray<EvaluatedSheet>,
+  problems: Problem[],
+): string[] {
+  // Longest first: with sheets C1 and C1-day1, a file counts for one of them.
+  const ids = sheets.map((s) => s.sheet.id).sort((a, b) => b.length - a.length);
+  return sheets.flatMap(({ sheet, outcomes }) => {
+    if (outcomes.every((o) => o.record.state === "untested")) return [];
+    const days = files
+      .filter(({ file }) => ids.find((id) => dayOf(id, file) >= 0) === sheet.id)
+      .map(({ file }) => dayOf(sheet.id, file));
+    if (days.length === 0) {
+      problems.push({
+        where: "diaries/",
+        message: `sheet ${sheet.id} was rehearsed but has no diary: copy the one its customer wrote to diaries/${sheet.id}-day1.md`,
+      });
+      return [];
+    }
+    // The act may not have taken place, so a missing day is not an error.
+    return [sheet.day_1, sheet.day_2].flatMap((tasks, index) =>
+      tasks.length === 0 || days.includes(index + 1)
+        ? []
+        : [
+            `${sheet.id} has Day ${index + 1} tasks but no Day ${index + 1} diary: if that act took place, copy its diary before closing the rehearsal`,
+          ],
+    );
+  });
+}
 
 function readDiaries(files: ReadonlyArray<DiaryFile>, problems: Problem[]) {
   const diaries = new Map<string, Parsed>();
   for (const { file, text } of files) {
+    if (file.endsWith("/.gitkeep")) continue;
     if (!file.endsWith(".md")) {
-      if (file.slice(file.lastIndexOf("/") + 1).startsWith(".")) continue;
       problems.push({
         where: file,
         message: "is not a .md file, so its complaints cannot be read: save the diary as .md",
@@ -183,9 +225,9 @@ function checkRefs(
       const at = ref.lastIndexOf("#");
       const name = ref.slice(0, at);
       const diary = diaries.get(name);
-      const cites = `cites complaint ${plain(ref)}, but`;
+      const cites = `cites complaint ${ref}, but`;
       if (diary === undefined) {
-        problems.push({ where, message: `${cites} diaries/${plain(name)}.md does not exist` });
+        problems.push({ where, message: `${cites} diaries/ has no file ${name}.md` });
       } else if (diary.ok && Number(ref.slice(at + 1)) > diary.complaints.length) {
         const listed = diary.complaints.length;
         problems.push({ where, message: `${cites} that diary lists only ${listed}` });
@@ -199,17 +241,14 @@ export function checkComplaints(
   files: ReadonlyArray<DiaryFile>,
   sheets: ReadonlyArray<EvaluatedSheet>,
   report: Report,
-): { readonly problems: ReadonlyArray<Problem>; readonly tally: ComplaintTally } {
+): {
+  readonly problems: ReadonlyArray<Problem>;
+  readonly notices: ReadonlyArray<string>;
+  readonly tally: ComplaintTally;
+} {
   const problems: Problem[] = [];
   const diaries = readDiaries(files, problems);
-  for (const { sheet, outcomes } of sheets) {
-    if (outcomes.every((o) => o.record.state === "untested")) continue;
-    if (files.some(({ file }) => isDiaryOf(sheet.id, file))) continue;
-    problems.push({
-      where: "diaries/",
-      message: `sheet ${sheet.id} was rehearsed but has no diary: copy the one its customer wrote to diaries/${sheet.id}-day1.md`,
-    });
-  }
+  const notices = checkDays(files, sheets, problems);
   const inFindings = checkRefs(
     report.findings.map((f) => ({
       where: `report.json → findings[${f.id}]`,
@@ -243,7 +282,9 @@ export function checkComplaints(
       tally[found && dropped ? "both" : found ? "findings" : "dismissed"] += 1;
     });
   }
-  return { problems, tally };
+  // Lookups are done: file names and references are now only text to show.
+  const shown = problems.map((p) => ({ where: plain(p.where), message: plain(p.message) }));
+  return { problems: shown, notices, tally };
 }
 
 export const COMPLAINTS_NOT_CHECKED =

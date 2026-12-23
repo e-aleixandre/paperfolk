@@ -80,6 +80,52 @@ describe("check · complaints of a new rehearsal", () => {
     expect(existsSync(join(dir, "report.html"))).toBe(false);
   });
 
+  it("rejects complaints under a later heading, and report writes nothing", () => {
+    const dir = rehearsed();
+    const path = join(dir, C3);
+    const listed = readFileSync(path, "utf8");
+    for (const [diary, line] of [
+      [`${listed}\n## Complaints (continued)\n\n4. The total was wrong.\n`, 12],
+      ["## Complaints\n\nNone\n\n## complaints\n\n1. The total was wrong.\n", 5],
+    ] as const) {
+      writeFileSync(path, diary);
+      const check = paperfolk(dir, "check");
+      expect(check.code).toBe(2);
+      expect(check.stderr).toContain(
+        `${C3} line ${line}: the "## Complaints" section must be last: move any other section before it`,
+      );
+      expect(paperfolk(dir, "report").code).toBe(2);
+      expect(existsSync(join(dir, "report.html"))).toBe(false);
+    }
+  });
+});
+
+describe("check · files in diaries/", () => {
+  it("notices a planned day without a diary, in the terminal and in report.html", () => {
+    const dir = fixture("menudeck");
+    dropWrittenVerdicts(dir);
+    const sheet = join(dir, "sheets/sheet-3.yaml");
+    const text = readFileSync(sheet, "utf8").replace(/^day_2:.*$/m, "");
+    writeFileSync(sheet, `${text.trimEnd()}\nday_2:\n  - "Count again."\n`);
+    expect(paperfolk(dir, "seal").code).toBe(0);
+    snapshots(dir);
+    const notice = "C3 has Day 2 tasks but no Day 2 diary: if that act took place, copy its diary";
+    const check = paperfolk(dir, "check");
+    expect(check.code, check.stderr).toBe(3);
+    expect(check.stderr).toContain(`notice: ${notice}`);
+    expect(paperfolk(dir, "report").code).toBe(0);
+    expect(readFileSync(join(dir, "report.html"), "utf8")).toContain(notice);
+  });
+
+  it("ignores a binary .DS_Store and .gitkeep, but no other file", () => {
+    const dir = rehearsed();
+    writeFileSync(join(dir, "diaries/.DS_Store"), Buffer.from([0, 0, 0, 1, 66]));
+    writeFileSync(join(dir, "diaries/.gitkeep"), "");
+    expect(paperfolk(dir, "check").code).toBe(3);
+    writeFileSync(join(dir, "diaries/.C3-day2"), "1. Hidden\n");
+    expect(paperfolk(dir, "check").stderr).toContain("diaries/.C3-day2: is not a .md file");
+  });
+
   it("reads a diary with Windows line ends and rejects one without the section", () => {
     const dir = rehearsed();
     const path = join(dir, C3);
@@ -92,7 +138,7 @@ describe("check · complaints of a new rehearsal", () => {
     rmSync(path);
     const missing = paperfolk(dir, "check");
     expect(missing.stderr).toContain("diaries/: sheet C3 was rehearsed but has no diary");
-    expect(missing.stderr).toContain("cites complaint C3-day1#1, but diaries/C3-day1.md does not");
+    expect(missing.stderr).toContain("cites complaint C3-day1#1, but diaries/ has no file");
   });
 
   it("never prints a local path or a credential that a complaint contains", () => {
@@ -102,7 +148,7 @@ describe("check · complaints of a new rehearsal", () => {
     writeFileSync(path, readFileSync(path, "utf8") + more);
     const { stderr } = paperfolk(dir, "check");
     expect(stderr).toContain("complaint C3-day1#4 (“See [local path]”)");
-    expect(stderr).toContain("complaint C3-day1#5 (text withheld: it looks like a credential)");
+    expect(stderr).toContain("complaint C3-day1#5 (“text withheld: it looks like a credential”)");
     expect(stderr).not.toMatch(/alice|kkkk/);
   });
 });

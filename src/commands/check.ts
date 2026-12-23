@@ -75,7 +75,8 @@ export async function integrityNotices(dir: string, rehearsal: Rehearsal): Promi
 }
 
 // Every file under `folder`, subfolders included. A symlink is listed as a
-// file, so reading it is refused instead of followed.
+// file, so reading it is refused instead of followed. Finder leaves a binary
+// .DS_Store in any folder it opens; nothing ever reads it.
 async function filesUnder(dir: string, folder: string): Promise<string[]> {
   if (!(await assertPlainDir(join(dir, folder), `${folder}/`))) return [];
   const entries = await readdir(join(dir, folder), { withFileTypes: true });
@@ -83,7 +84,7 @@ async function filesUnder(dir: string, folder: string): Promise<string[]> {
   for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const rel = `${folder}/${entry.name}`;
     if (entry.isDirectory()) found.push(...(await filesUnder(dir, rel)));
-    else found.push(rel);
+    else if (entry.name !== ".DS_Store") found.push(rel);
   }
   return found;
 }

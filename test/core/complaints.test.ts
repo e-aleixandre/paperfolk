@@ -54,11 +54,6 @@ describe("parseComplaints · accepted", () => {
     expect(read(section(...many))).toHaveLength(12);
   });
 
-  it("stops at the next heading, whatever it holds", () => {
-    expect(read(section("1. One", "", "## Screenshots", "1. a.png", "1. b.png"))).toEqual(["One"]);
-    expect(read(section("None", "# Notes", "free text"))).toEqual([]);
-  });
-
   it("ignores headings and numbers inside code blocks", () => {
     const template = ["```md", "## Complaints", "1. Not mine", "```"];
     const diary = [
@@ -106,14 +101,29 @@ describe("parseComplaints · rejected with its line", () => {
     }
   });
 
-  it("an empty or repeated section", () => {
+  it("an empty section", () => {
     const empty =
       '3: the "## Complaints" section is empty: ask that customer to list their complaints or write None';
     expect(read(section())).toBe(empty);
-    expect(read(section("", "## Notes", "text"))).toBe(empty);
-    expect(read(section("None", "## Complaints", "1. Late"))).toBe(
-      '5: repeats the "## Complaints" section: keep only one',
-    );
+    expect(read(section("", "  "))).toBe(empty);
+  });
+
+  it("any heading after the section, which could hide more complaints", () => {
+    const last = (at: number) =>
+      `${at}: the "## Complaints" section must be last: move any other section before it, or join this one to the list if it holds complaints`;
+    const after = [
+      "## Complaints (continued)",
+      "## complaints",
+      "## Complaints",
+      "# Notes",
+      "### More",
+      "  ## Also",
+    ];
+    for (const heading of after) {
+      expect(read(section("1. One", "2. Two", "", heading, "3. Three")), heading).toBe(last(7));
+      expect(read(section("None", heading, "1. One")), heading).toBe(last(5));
+      expect(read(section(heading, "text")), heading).toBe(last(4));
+    }
   });
 
   it("repeated numbers, restarts and gaps", () => {
@@ -132,7 +142,6 @@ describe("parseComplaints · rejected with its line", () => {
       "1.no space",
       "Nothing to report",
       "  1. indented list",
-      "### Checkout",
       "---",
     ]) {
       expect(read(section(line)), line).toBe(`4: ${LIST}`);
@@ -156,6 +165,14 @@ describe("parseComplaints · rejected with its line", () => {
     const never = "opens a code block that is never closed: close it";
     expect(read("```\n## Complaints\n1. a")).toBe(`1: ${never}`);
     expect(read(section("1. a", "   ```", "2. b"))).toBe(`5: ${never}`);
+  });
+
+  it("very long lines, in linear time", () => {
+    const n = 1_000_000;
+    const started = performance.now();
+    expect(read(`${"`".repeat(n)}x\`\n${section("None")}`)).toEqual([]);
+    expect(read(section(`1.${" ".repeat(n)}a\u2028b`))).toEqual(["a b"]);
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 });
 
@@ -227,17 +244,19 @@ describe("checkReport · every complaint has a destination", () => {
       ).filter((p) => p.startsWith("report.json")),
     ).toEqual([
       "report.json → findings[F1]: cites complaint C1-day1#1, but that diary lists only 0",
-      "report.json → findings[F1]: cites complaint C1-day2#1, but diaries/C1-day2.md does not exist",
-      "report.json → findings[F1]: cites complaint C1-day1.md#1, but diaries/C1-day1.md.md does not exist",
-      "report.json → findings[F1]: cites complaint [local path], but diaries/[local path].md does not exist",
-      "report.json → dismissed[0]: cites complaint C9-day1#1, but diaries/C9-day1.md does not exist",
+      "report.json → findings[F1]: cites complaint C1-day2#1, but diaries/ has no file C1-day2.md",
+      "report.json → findings[F1]: cites complaint C1-day1.md#1, but diaries/ has no file C1-day1.md.md",
+      "report.json → findings[F1]: cites complaint [local path], but diaries/ has no file [local path]",
+      "report.json → dismissed[0]: cites complaint C9-day1#1, but diaries/ has no file C9-day1.md",
     ]);
     for (const ref of ["C1-day1", "C1-day1#0", "C1-day1#01", "#1", 3]) {
       const problems = problemsOf(input({ report: report({ findings: [finding("F1", [ref])] }) }));
       expect(problems[0], String(ref)).toContain("report.json → findings[0].complaints[0]: ");
     }
   });
+});
 
+describe("checkReport · what messages show", () => {
   it("shortens the quote and never shows credentials, local paths or control codes", () => {
     const token = "k".repeat(24);
     const quoted = problemsOf(
@@ -256,8 +275,26 @@ describe("checkReport · every complaint has a destination", () => {
     );
     expect(quoted).toHaveLength(3);
     expect(quoted[0]).toContain(`(“${"word ".repeat(20).trimEnd()}…”)`);
-    expect(quoted[1]).toContain("(text withheld: it looks like a credential)");
+    expect(quoted[1]).toContain("(“text withheld: it looks like a credential”)");
     expect(quoted[2]).toContain("(“Saved to [local path] [31mred”)");
+  });
+
+  it("shows file names as safely as text, without changing how they are looked up", () => {
+    const name = "week \u202e\u001b[2J/late";
+    const diaries = [
+      diary("C1-day1.md", "1. See **/home/guest/x.png**, \u2066then\u2069 /settings/team"),
+      diary(`${name}.md`, "1. Late"),
+      diary("at /home/guest/a.md", "oops"),
+      diary(`Bearer\n${"k".repeat(24)}.md`, "oops"),
+    ];
+    expect(problemsOf(input({ diaries }))).toEqual([
+      expect.stringMatching(/^diaries\/at \[local path\] line 4: is not/),
+      expect.stringMatching(/^text withheld: it looks like a credential: is not/),
+      expect.stringContaining("(“See **[local path]**, then /settings/team”)"),
+      expect.stringMatching(/^diaries\/week \[2J\/late.md line 4: complaint week \[2J\/late#1/),
+    ]);
+    const cited = report({ findings: [finding("F1", ["C1-day1#1", `${name}#1`])] });
+    expect(problemsOf(input({ diaries: diaries.slice(0, 2), report: cited }))).toEqual([]);
   });
 });
 
@@ -279,6 +316,40 @@ describe("checkReport · which files are diaries", () => {
     expect(problemsOf({ ...two, sheets: [...two.sheets, ten] })).toEqual([NO_DIARY]);
   });
 
+  it("gives a file to its longest sheet id only", () => {
+    const longer = { file: "sheets/x.yaml", sheet: { ...sheet, id: "C1-day1" } };
+    const both = report();
+    both.sheets.push({ ...both.sheets[0], id: "C1-day1" } as (typeof both.sheets)[0]);
+    const two = (...names: string[]) => {
+      const base = input({ diaries: names.map((n) => diary(n, "None")), report: both });
+      return problemsOf({ ...base, sheets: [...base.sheets, longer] });
+    };
+    expect(two("C1-day1-day1.md")).toEqual([NO_DIARY]);
+    expect(two("C1-day1.md")).toEqual([
+      "diaries/: sheet C1-day1 was rehearsed but has no diary: copy the one its customer wrote to diaries/C1-day1-day1.md",
+    ]);
+    expect(two("C1-day1.md", "C1-day1-day1.md")).toEqual([]);
+  });
+
+  it("notices each planned day without a diary, for rehearsed sheets only", () => {
+    const missing = (day: number) =>
+      `C1 has Day ${day} tasks but no Day ${day} diary: if that act took place, copy its diary before closing the rehearsal`;
+    const planned = { file: "sheets/c1.yaml", sheet: { ...sheet, day_2: ["Come back"] } };
+    const noticed = (sheets: (typeof planned)[], names: string[], value = report()) => {
+      const diaries = names.map((n) => diary(n, "None"));
+      const result = checkReport(input({ sheets, diaries, report: value }));
+      return result.ok ? result.notices : result.problems;
+    };
+    expect(noticed([planned], ["C1-day1.md"])).toEqual([missing(2)]);
+    expect(noticed([planned], ["C1-day2-waiter.md"])).toEqual([missing(1)]);
+    expect(noticed([planned], ["C1-day3.md"])).toEqual([missing(1), missing(2)]);
+    expect(noticed([planned], ["C1-day1-chef.md", "C1-day2-waiter.md"])).toEqual([]);
+    const oneDay = { file: "sheets/c1.yaml", sheet };
+    expect(noticed([oneDay], ["C1-day1.md"])).toEqual([]);
+    const promises = ["C1.a", "C1.b"].map((id) => ({ id, state: "untested", reason: "no time" }));
+    expect(noticed([planned], ["C1-day1.md"], report({}, { promises }))).toEqual([]);
+  });
+
   it("does not ask for the diary of a sheet nobody rehearsed", () => {
     const promises = ["C1.a", "C1.b"].map((id) => ({ id, state: "untested", reason: "no time" }));
     const result = checkReport(input({ diaries: [], report: report({}, { promises }) }));
@@ -290,10 +361,12 @@ describe("checkReport · which files are diaries", () => {
       diary("C1-day1.md", "None"),
       diary("week/extra.md", "1. Late"),
       { file: "diaries/.gitkeep", text: "" },
+      { file: "diaries/.C1-day2", text: "1. Lost" },
       { file: "diaries/C1-day2.txt", text: "1. Lost" },
       { file: "diaries/C1-day3.md", text: "no section" },
     ];
     expect(problemsOf(input({ diaries: files }))).toEqual([
+      "diaries/.C1-day2: is not a .md file, so its complaints cannot be read: save the diary as .md",
       "diaries/C1-day2.txt: is not a .md file, so its complaints cannot be read: save the diary as .md",
       'diaries/C1-day3.md: has no "## Complaints" section: ask that customer to add it at the end, with a numbered list or None',
       expect.stringContaining("diaries/week/extra.md line 4: complaint week/extra#1"),
