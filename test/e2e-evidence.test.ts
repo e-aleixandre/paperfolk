@@ -232,3 +232,33 @@ it("a sheet that declares state_root fails like any other unknown key", () => {
   expect(run.code).toBe(2);
   expect(run.stderr).toMatch(/c1\.yaml.*state_root/);
 });
+
+it("judges two names for one checkout by their own revision, in any order", () => {
+  const live = tempDir();
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", live, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+      encoding: "utf8",
+    }).trim();
+  git("init", "-q");
+  writeFileSync(join(live, "old.ts"), "1\n");
+  git("add", ".");
+  git("commit", "-qm", "live");
+  const revision = `web@${git("rev-parse", "--short", "HEAD")} api@1234567`;
+  for (const names of [
+    ["web", "api"],
+    ["api", "web"],
+  ]) {
+    const baseline = { revision, repos: Object.fromEntries(names.map((name) => [name, live])) };
+    for (const [type, sure] of [
+      ["existing", "No,"],
+      ["new", "Yes:"],
+    ] as const) {
+      const answer = (name: string) => {
+        const findings = [finding("F1", from(type, code(`${name}/old.ts:1`)))];
+        return check({ baseline, findings }).stdout;
+      };
+      expect(answer("web"), names.join()).toContain(`worse? ${sure}`);
+      expect(answer("api"), names.join()).toContain("worse? We don't know.");
+    }
+  }
+});

@@ -48,6 +48,8 @@ export function repoState(path: string, untracked = false): RepoState {
 export type Checkout = {
   /** As a notice names it: "product.repo (../app)" or "baseline.repos.web". */
   readonly name: string;
+  /** Its key in repos, or "" for the single repo. */
+  readonly key: string;
   /** As the answer names it. */
   readonly label: string;
   /** As declared in rehearsal.yaml. */
@@ -60,11 +62,12 @@ export type Checkout = {
 export function reposOf({ product, baseline }: Rehearsal): Checkout[] {
   const of = (side: Side, { repo, repos, revision }: Checkouts & { revision: string }) => {
     const label = `the ${side} checkout`;
-    const one = { name: `${side}.repo (${repo})`, label, side, revision };
+    const one = { name: `${side}.repo (${repo})`, key: "", label, side, revision };
     return [
       ...(repo === undefined ? [] : [{ ...one, path: repo }]),
       ...Object.entries(repos ?? {}).map(([name, path]) => ({
         name: `${side}.repos.${name}`,
+        key: name,
         label: `${label} of ${name}`,
         path,
         side,
@@ -89,7 +92,7 @@ function isCommitted(repo: string, file: string): boolean {
 export function inspectCheckouts(dir: string, rehearsal: Rehearsal) {
   const notices: string[] = [];
   const live = new Map<string, Doubt>();
-  for (const { name, label, path, side, revision } of reposOf(rehearsal)) {
+  for (const { name, key, label, path, side, revision } of reposOf(rehearsal)) {
     const at = resolve(dir, path);
     // A missing checkout is reported by the code evidence that cites it.
     if (!existsSync(at)) continue;
@@ -98,11 +101,11 @@ export function inspectCheckouts(dir: string, rehearsal: Rehearsal) {
     if (side === "product" || !state.git) continue;
     const doubt = baselineDoubt(label, revision, state);
     live.set(
-      path,
+      key,
       (_, file) =>
         doubt ?? (isCommitted(at, file) ? undefined : `${file} is not committed in ${label}`),
     );
   }
-  const doubt: Doubt = (repo, file) => live.get(repo)?.(repo, file);
+  const doubt: Doubt = (name, file) => live.get(name)?.(name, file);
   return { notices, doubt };
 }

@@ -46,7 +46,7 @@ export function originProblems(
 }
 
 /** Why a file of a declared checkout is known not to be the live code, or undefined. */
-export type Doubt = (repo: string, file: string) => string | undefined;
+export type Doubt = (name: string, file: string) => string | undefined;
 
 export type Settled = { readonly findings: Finding[]; readonly doubts: ReadonlyArray<string> };
 
@@ -67,7 +67,7 @@ export function settleOrigins(
     const why = origin.evidence.map((e) => {
       if (e.type === "screenshot") return undefined;
       const target = repoFor(liveSource(baseline), parseCodeRef(e.ref).file);
-      return typeof target === "string" ? target : doubt(target.repo, target.path);
+      return typeof target === "string" ? target : doubt(target.name, target.path);
     });
     const known = why.filter((reason) => reason !== undefined);
     if (known.length < why.length) return finding;

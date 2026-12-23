@@ -22,20 +22,20 @@ export function parseCodeRef(ref: string): { file: string; start: number; end: n
 /** The checkouts a reference is read from. */
 export type Source = { readonly side: Side; readonly checkouts: Checkouts };
 
-/** Which declared checkout a code path belongs to, and the path inside it. */
+/** Which declared checkout a code path belongs to ("" is the only one), and the path inside it. */
 export function repoFor(
   { side, checkouts }: Source,
   file: string,
-): { readonly repo: string; readonly path: string } | string {
+): { readonly name: string; readonly repo: string; readonly path: string } | string {
   if (checkouts.repos !== undefined) {
     const slash = file.indexOf("/");
     const name = slash < 0 ? "" : file.slice(0, slash);
     const repo = Object.hasOwn(checkouts.repos, name) ? checkouts.repos[name] : undefined;
-    if (repo !== undefined) return { repo, path: file.slice(slash + 1) };
+    if (repo !== undefined) return { name, repo, path: file.slice(slash + 1) };
     const names = Object.keys(checkouts.repos).join(", ");
     return `${file} does not start with a repository of ${side}.repos (${names}/…)`;
   }
-  if (checkouts.repo !== undefined) return { repo: checkouts.repo, path: file };
+  if (checkouts.repo !== undefined) return { name: "", repo: checkouts.repo, path: file };
   return `declare ${side}.repo (or ${side}.repos) in rehearsal.yaml to check ${file}`;
 }
 

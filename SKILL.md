@@ -231,7 +231,7 @@ otherwise leave the rehearsal unfinished.
 | otherwise: every critical promise is `verified`                                           | `ship` (for what was tested)  |
 
 Non-critical promises never block or make the evidence insufficient, even with a blocker
-finding: they appear in the report and under "Fix first". If a blocker on a non-critical
+finding: they appear in the report. If a blocker on a non-critical
 promise would really prevent shipping, that promise should have been critical, and that's
 decided on the sheet before sealing. A `delivery_setup` on any promise still adds its
 condition. If you write a `written_verdict` that doesn't match the computed one, `check`

@@ -262,6 +262,7 @@ describe("checkReport · evidence", () => {
     ]);
     expect(seen).toEqual(["../be|src/app.ts"]);
     expect(repoFor({ side: "product", checkouts: multi.product }, "backend/x/y.ts")).toEqual({
+      name: "backend",
       repo: "../be",
       path: "x/y.ts",
     });

@@ -68,7 +68,7 @@ export type CheckInput = {
   readonly diaries: ReadonlyArray<DiaryFile>;
   /** Integrity notices found by the shell (checkout state, unfilled bets). */
   readonly notices?: ReadonlyArray<string>;
-  /** Why a file of a baseline checkout, as declared, is known not to be the live code. */
+  /** Why a file of a baseline checkout, by its declared name, is known not to be the live code. */
   readonly doubt?: Doubt;
 };
 
