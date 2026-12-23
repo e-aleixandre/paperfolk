@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vitest";
+import { checkReport } from "../../src/core/check.js";
+import { type Finding, RehearsalSchema } from "../../src/core/schemas.js";
+import { computeWorse } from "../../src/core/worse.js";
+import { input, probe, problemsOf, rehearsal, report, screenshot } from "./base.js";
+import { configured, evaluated, fails, rescue, untested, verified } from "./evaluated.js";
+
+const live = { type: "screenshot", path: "screenshots/live.png" } as const;
+
+function finding(id: string, origin?: "new" | "existing", extra: Partial<Finding> = {}): Finding {
+  return {
+    id,
+    title: id,
+    sheet: "C1",
+    area: "product",
+    severity: "friction",
+    after_intervention: false,
+    evidence: [{ type: "screenshot", path: "screenshots/ok.png" }],
+    ...(origin && { origin: { type: origin, reason: "compared", evidence: [live] } }),
+    ...extra,
+  };
+}
+const blocker = (id: string, promise: string, origin?: "new" | "existing") =>
+  finding(id, origin, { severity: "blocker", promise });
+
+const green = [evaluated("C1", [{ id: "C1.a", record: verified }])];
+const answer = (sheets: Parameters<typeof computeWorse>[1], ...findings: Finding[]) => {
+  const { headline, details } = computeWorse("main@1", sheets, findings);
+  return [headline, ...details];
+};
+
+describe("does this change make anything worse?", () => {
+  it("says Yes with one new finding, and how many block a promise", () => {
+    const red = [evaluated("C1", [{ id: "C1.a", record: fails("product") }])];
+    expect(answer(green, finding("F1", "new"))).toEqual([
+      "Yes: 1 new finding, and it blocks no promise",
+    ]);
+    expect(answer(red, blocker("F1", "C1.a", "new"))).toEqual([
+      "Yes: 1 new finding, and it blocks a promise",
+    ]);
+    const more = [finding("F2", "new"), finding("F3", "new")];
+    expect(answer(green, ...more)).toEqual(["Yes: 2 new findings, and none blocks a promise"]);
+    expect(answer(red, blocker("F1", "C1.a", "new"), ...more)).toEqual([
+      "Yes: 3 new findings, and 1 blocks a promise",
+    ]);
+    const two = [blocker("F1", "C1.a", "new"), blocker("F4", "C1.a", "new")];
+    expect(answer(red, ...two, finding("F5"))).toEqual([
+      "Yes: 2 new findings, and 2 block a promise",
+      "1 finding was not checked against the live version.",
+    ]);
+  });
+
+  it("does not know while a finding has no origin", () => {
+    const unknown = finding("F2", undefined, { origin: { type: "unknown" } });
+    expect(answer(green, finding("F1"), unknown, finding("F3", "existing"))).toEqual([
+      "We don't know",
+      "2 findings were not checked against the live version.",
+    ]);
+  });
+
+  it("does not know while a failed or rescued promise has no blocker finding", () => {
+    const sheets = [
+      evaluated("C1", [
+        { id: "C1.a", record: fails("product"), critical: false },
+        { id: "C1.b", record: rescue },
+        { id: "C1.c", record: configured },
+        { id: "C1.d", record: untested },
+      ]),
+      evaluated("C2", [{ id: "a", record: fails("delivery") }]),
+    ];
+    // A friction says the promise holds, and the same id in C2 is another promise.
+    const near = [
+      finding("F1", "existing", { promise: "C1.a" }),
+      { ...blocker("F2", "a", "existing"), sheet: "C1" },
+    ];
+    expect(answer(sheets, ...near)).toEqual([
+      "We don't know",
+      "No blocker finding explains what went wrong in C1.a, C1.b, C2 · a.",
+    ]);
+    const many = evaluated(
+      "C1",
+      ["C1.a", "C1.b", "C1.c", "C1.d", "C1.e"].map((id) => ({ id, record: rescue })),
+    );
+    expect(answer([many])[1]).toContain("C1.a, C1.b, C1.c and 2 more.");
+  });
+
+  it("says No only when every finding was already live, and names what was not tested", () => {
+    expect(answer(green)).toEqual([
+      "No, as far as the rehearsal went",
+      "The rehearsal confirmed no findings.",
+    ]);
+    const mixed = [
+      evaluated("C1", [
+        { id: "C1.a", record: fails("product") },
+        { id: "C1.b", record: untested },
+      ]),
+    ];
+    const known = blocker("F1", "C1.a", "existing");
+    expect(answer(mixed, known)).toEqual([
+      "No, as far as the rehearsal went",
+      "The only finding was already in the live version.",
+      "1 promise was not tested.",
+    ]);
+    const twoUntested = evaluated("C2", [
+      { id: "C2.a", record: untested },
+      { id: "C2.b", record: untested },
+    ]);
+    expect(answer([twoUntested], known, finding("F2", "existing"))).toEqual([
+      "No, as far as the rehearsal went",
+      "All 2 findings were already in the live version.",
+      "2 promises were not tested.",
+    ]);
+  });
+});
+
+describe("origin of a finding in report.json", () => {
+  const base = { id: "F1", title: "Slow", sheet: "C1", area: "product", severity: "friction" };
+  const withOrigin = (origin: unknown, baseline: unknown = { revision: "main@0", repo: "live" }) =>
+    input({
+      rehearsal: RehearsalSchema.parse({ ...rehearsal, baseline }),
+      report: report({ findings: [{ ...base, evidence: [screenshot], origin }] }),
+      probe: {
+        ...probe,
+        image: (path) => path.startsWith("screenshots/"),
+        codeLines: (repo, path) => (repo === "live" && path === "src/old.ts" ? 20 : null),
+      },
+    });
+  const known = (...evidence: unknown[]) => ({ type: "existing", reason: "Same there.", evidence });
+  const at = "report.json → findings[F1].origin";
+
+  it("accepts a screenshot of the live version or a line of the baseline checkout", () => {
+    const value = withOrigin(known(live, { type: "code", ref: "src/old.ts:20" }));
+    const result = checkReport(value);
+    expect(result.ok && result.worse?.answer).toBe("no");
+    const unsure = checkReport(withOrigin({ type: "unknown" }));
+    expect(unsure.ok && unsure.worse?.answer).toBe("unknown");
+  });
+
+  it("reads code in the baseline checkout, never in the rehearsed one", () => {
+    expect(problemsOf(withOrigin(known({ type: "code", ref: "src/app.ts:1" })))).toEqual([
+      `${at}.evidence[0]: src/app.ts does not exist in the baseline repository`,
+    ]);
+    const code = known({ type: "code", ref: "web/src/old.ts:1" });
+    expect(problemsOf(withOrigin(code, { revision: "main@0" }))[0]).toContain(
+      "declare baseline.repo (or baseline.repos) in rehearsal.yaml to check web/src/old.ts",
+    );
+    expect(problemsOf(withOrigin(code, { revision: "r", repos: { api: "live" } }))[0]).toContain(
+      "web/src/old.ts does not start with a repository of baseline.repos (api/…)",
+    );
+    expect(problemsOf(withOrigin(code, { revision: "r", repos: { web: "live" } }))).toEqual([]);
+  });
+
+  it("rejects the finding's own screenshot, an origin without proof and other evidence", () => {
+    expect(problemsOf(withOrigin(known(screenshot)))).toEqual([
+      `${at}: screenshots/ok.png is the finding's own evidence, of the rehearsed version: cite one of the live version`,
+    ]);
+    expect(problemsOf(withOrigin(known()))[0]).toContain("at least one piece of evidence");
+    expect(problemsOf(withOrigin({ type: "new", evidence: [live] }))[0]).toContain("origin.reason");
+    expect(problemsOf(withOrigin(known({ type: "snapshot", tag: "S_1" })))).toHaveLength(1);
+  });
+
+  it("needs a baseline, and one that names a single kind of checkout", () => {
+    const value = { ...withOrigin({ type: "unknown" }), rehearsal };
+    expect(problemsOf(value)).toEqual([
+      `${at}: needs a baseline in rehearsal.yaml, which is declared before sealing: without one, remove this origin`,
+    ]);
+    const plain = checkReport(input());
+    expect(plain.ok && plain.worse).toBe(null);
+    const both = { revision: "r", repo: "x", repos: { web: "y" } };
+    expect(RehearsalSchema.safeParse({ ...rehearsal, baseline: both }).error?.issues[0]).toEqual(
+      expect.objectContaining({ message: "use baseline.repo or baseline.repos, not both" }),
+    );
+  });
+});

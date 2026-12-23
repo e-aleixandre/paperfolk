@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { betsNotice, commitsIn, pendingMarkers, repoNotices } from "../../src/core/integrity.js";
+import { conciseNote } from "../../src/core/notices.js";
 
 describe("bets.md", () => {
   it("is optional, and a filled one says nothing", () => {
@@ -44,6 +45,30 @@ describe("product checkouts", () => {
     ]);
     expect(repoNotices("web", "main@1", { git: false, noBinary: true })).toEqual([
       "web: git is not installed; cannot check that its code is main@1",
+    ]);
+  });
+});
+
+describe("baseline checkouts", () => {
+  const head = "3f2a9c1d00000000000000000000000000000000";
+  const notes = (revision: string, dirty = 0) =>
+    repoNotices("baseline.repo (../live)", revision, { git: true, head, dirty }, "baseline");
+
+  it("are compared with the live revision, and the report says so without their path", () => {
+    const all = [
+      ...notes("main@1234567", 1),
+      ...notes("main"),
+      ...repoNotices("baseline.repo (../live)", "main", { git: false }, "baseline"),
+    ];
+    expect(all[0]).toContain("not at the live revision (main@1234567)");
+    expect(all[2]).toBe(
+      'baseline.revision ("main") names no commit: cannot check that baseline.repo (../live) (at 3f2a9c1) is what is live',
+    );
+    expect(all.map(conciseNote)).toEqual([
+      "baseline checkout differs from the live revision; cited lines may have changed",
+      "baseline repository has 1 file with uncommitted changes",
+      "the baseline revision names no commit to check",
+      "baseline repository is not a git checkout",
     ]);
   });
 });

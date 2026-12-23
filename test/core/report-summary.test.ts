@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EvaluatedSheet } from "../../src/core/check.js";
 import { type ReportModel, renderReport } from "../../src/core/report-html.js";
 import type { Report, Seal } from "../../src/core/schemas.js";
+import { computeWorse } from "../../src/core/worse.js";
 import { rehearsal } from "./base.js";
 import { evaluated, fails, untested, verified } from "./evaluated.js";
 
@@ -16,7 +17,7 @@ const seal: Seal = {
 };
 const screenshot = { type: "screenshot", path: "screenshots/ok.png" } as const;
 
-function render(sheets: EvaluatedSheet[], extra: Partial<Report> = {}): string {
+function render(sheets: EvaluatedSheet[], extra: Partial<Report> = {}, baseline?: string): string {
   const report: Report = {
     version: 1,
     sheets: sheets.map((f) => f.report),
@@ -31,6 +32,7 @@ function render(sheets: EvaluatedSheet[], extra: Partial<Report> = {}): string {
     report,
     sheets,
     notices: [],
+    worse: baseline === undefined ? null : computeWorse(baseline, sheets, report.findings),
     base: "",
     version: "2",
   };
@@ -149,5 +151,71 @@ describe("the customer directory", () => {
       expect(file).toContain(`Promises sold · C${i + 1}`);
       expect(file).toContain(`Promise ${id}`);
     }
+  });
+});
+
+describe("a change compared with the live version", () => {
+  const live = { type: "screenshot", path: "screenshots/live.png" } as const;
+  const from = (type: "new" | "existing") => ({ type, reason: `Reason ${type}`, evidence: [live] });
+  const blocked = [evaluated("C1", [{ id: "a", record: fails("product") }])];
+  const blocker = { ...friction("B"), severity: "blocker", promise: "a" } as const;
+  const findings: Report["findings"] = [
+    { ...blocker, origin: from("existing") },
+    { ...friction("N"), origin: from("new") },
+    { ...friction("U"), origin: { type: "unknown", reason: "No live access" } },
+    friction("M"),
+  ];
+
+  it("answers both questions before Fix first, and shows the origin of every finding", () => {
+    const page = render(blocked, { findings }, "main@9c1e2f7");
+    const order = [
+      "Does this change make anything worse?</h2>",
+      "Yes: 1 new finding, and it blocks no promise",
+      "2 findings were not checked against the live version. Live version: main@9c1e2f7.",
+      "Does it deliver what was promised?</h2>",
+      "Do not ship to 1 of 1 customer yet",
+      'id="first"',
+    ].map((text) => page.indexOf(text));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(page.match(/<div class="compared">/g)).toHaveLength(4);
+    expect(page.match(/origin existing">Already live/g)).toHaveLength(2);
+    expect(page).toContain("Reason new");
+    expect(page).toContain("No live access");
+    expect(page.match(/origin unknown">Not checked/g)).toHaveLength(2);
+    expect(page).toContain("screenshots/live.png");
+    expect(page).toContain("3 frictions (they cost effort, but the promise is kept) · 1 new");
+    // The answer is said once: the plain headline moves into its question.
+    expect(page).not.toMatch(/<p class="lead">|class="stamp large/);
+    // What the change broke is listed first, among the frictions too.
+    expect(page.indexOf("Reason new")).toBeLessThan(page.indexOf("No live access"));
+  });
+
+  it("says nothing about origins without a baseline, nor on what is not a finding", () => {
+    const plain = render(blocked, { findings: [friction("M")] });
+    expect(plain).not.toMatch(/make anything worse|class="compared"|class="origin/);
+    const only = render(
+      blocked,
+      { findings: [{ ...friction("M"), origin: from("existing") }] },
+      "r",
+    );
+    expect(only.slice(only.indexOf('id="first"'), only.indexOf('id="customers"'))).not.toContain(
+      'class="origin',
+    );
+    expect(only).toContain("(they cost effort, but the promise is kept)</summary>");
+  });
+
+  it("puts a finding beside the verified promise it names, baseline or not", () => {
+    const sheets = [
+      evaluated("C1", [
+        { id: "a", record: verified },
+        { id: "b", record: untested },
+      ]),
+      evaluated("C2", [{ id: "a", record: verified }]),
+    ];
+    const page = render(sheets, { findings: [{ ...friction("G"), promise: "a" }] });
+    expect(page.match(/<small class="note against"><b>Finding<\/b> Costs effort G/g)).toHaveLength(
+      1,
+    );
   });
 });

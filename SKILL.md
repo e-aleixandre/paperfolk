@@ -11,8 +11,7 @@ tomorrow?"** — with the agents the team already uses and no extra API key.
 You are the **stage manager**: you set up the rehearsal, send in the blind customers,
 triangulate what they report and write `report.json`. **You don't decide the verdict**:
 `paperfolk check` computes it. The `paperfolk` CLI never calls a model or opens a browser;
-you do that with your own tools. This protocol comes from three real rehearsals on internal
-products.
+you do that with your own tools.
 
 If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
 `npx paperfolk seal --dry-run`).
@@ -61,15 +60,23 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
    one observable outcome per promise, and avoid absolutes ("never", "whatever they do")
    unless that is literally what was sold. Set
    `mutates_state: true` on every promise that writes data (sign-up, sold out, deletion…):
-   `check` won't accept screenshots alone as proof for it. Include at least one empty
-   account: it's the sheet that pays off most. If there isn't one, don't fake it: declare it
-   under `untested` in the report.
+   `check` won't accept screenshots alone as proof for it. If the state reader returns several
+   customers, give each sheet its `state_root` (`accounts[id=harbor-tavern]`): `check` then
+   rejects a diff or snapshot from outside it. Across the sheets, include:
+   - at least one empty account: it's the sheet that pays off most. If there isn't one, don't
+     fake it: declare it under `untested` in the report;
+   - at least one data set the team has not used while building: the usual one hides gaps;
+   - when a feature ends in a signature, a confirmation or a publication, one hurried customer,
+     someone who presses the main button without reviewing. Describe the person in `profile`,
+     not what to test.
 3. Fill in `rehearsal.yaml`: the product, `revision` (the exact commit), `repo` (a checkout
    **clean at `revision`**: `git worktree add` — or `git archive`, and the report will warn
    that the commit can't be verified — never a dirty checkout on another branch; for several
    repositories use `repos: { backend: …, web: … }` and cite `backend/…`, `web/…`), the state
-   reader (`label_field: name` for readable diffs) and the teardown. Validate with
-   `paperfolk seal --dry-run` before moving on: it writes nothing.
+   reader (`label_field: name` for readable diffs) and the teardown. If you are rehearsing
+   **a change to something already live**, add `baseline`: its `revision` (what customers use
+   today; ask, don't assume the main branch) and a clean checkout of it in `repo` or `repos`.
+   Validate with `paperfolk seal --dry-run` before moving on: it writes nothing.
 4. Ask the owner for their **bets** in `bets.md`: what they think will break, what will work
    and what can't be tested. Bets are optional: if the owner doesn't provide them before the
    seal, **delete** `bets.md` and say so in your reply; never seal the template (`seal` and
@@ -80,8 +87,7 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
 A subagent reads the repo against the sheets and writes `arm-a.md`: for each promise, what
 code backs it and what risk it sees, with a full `file:line` from the root of `repo` (or with
 the `repos` prefix). It runs nothing and doesn't read `bets.md`. **Verify every serious claim
-yourself** by opening the cited line (in TableGrid and in CellarList, a subagent claimed
-something false).
+yourself** by opening the cited line: subagents have claimed false things.
 
 Then run `paperfolk seal`. From here on, the sheets, `rehearsal.yaml`, `bets.md` and
 `arm-a.md` are frozen (SHA-256 in `seal.json`) — these are the frozen bets. If you really
@@ -154,9 +160,8 @@ otherwise leave the rehearsal unfinished.
 
 1. **Triage.** Every customer complaint is a _candidate_. It's confirmed only by the browser
    **and** either state (snapshot/diff) **or** code. **Check the diary against its own
-   screenshots** before believing it: in CellarList a diary said "Yes by default" while its
-   screenshot (and the code) said "No". If diary and screenshot disagree, the screenshot
-   wins; if there's no screenshot of the step, it's an unconfirmed candidate. Actively look
+   screenshots** before believing it: if they disagree, the screenshot wins; if there's no
+   screenshot of the step, it's an unconfirmed candidate. Actively look
    for the innocent explanation: an environment artifact (worker not started, data inserted
    via SQL, shared cookie, outside service hours) or a false positive (two adjacent tables
    aren't overlapping tables). Anything unconfirmed goes under `dismissed`, never up top.
@@ -169,7 +174,15 @@ otherwise leave the rehearsal unfinished.
    the `complaints` of a finding or a dismissed item (if it is true but intended, or never
    promised, use `false_positive` and explain it in `reason`). `check` rejects the report while
    one is cited nowhere, but it can't tell whether the triage is right or the list complete:
-   read the whole diary and triage the problems it tells too, listed or not.
+   read the whole diary and triage the problems it tells too, listed or not. It warns when a
+   complaint is resolved only in another customer's sheet, and when a finding names a
+   `verified` promise: read both sides again.
+   **With a `baseline`, find the `origin` of every finding**, frictions included: repeat the
+   failing step on the live revision in a disposable environment, or read that revision's code.
+   Never write to production. It is `existing` if the live version does the same, `new` if it
+   doesn't (also when that part is not there yet). Give a one-sentence `reason` and `evidence`
+   from the live version: a screenshot of it, or a `file:line` in the baseline checkout. If you
+   couldn't check, leave it out: "We don't know" is a valid answer, a guess is not.
 2. **The state of every promise** on every sheet:
    - `verified`: the customer got it done and the evidence backs it up. When the evidence
      doesn't cover the whole promise, write what it doesn't cover in `note` — `report.html`
@@ -221,6 +234,11 @@ condition. If you write a `written_verdict` that doesn't match the computed one,
 fails and tells you why. Exit codes: `0` ship (with or without help), `1` some customer is
 `do_not_ship`, `3` some customer is `insufficient_evidence`, `2` the report is invalid,
 something sealed changed, a snapshot predates the first seal or a diff runs backwards.
+
+With a `baseline`, `check` also answers "Does this change make anything worse?", which changes
+neither the verdicts nor the exit code: **Yes** with any `new` finding; otherwise **We don't
+know** while a finding has no checked origin, or a failed or rescued promise has no `blocker`
+finding that explains it; otherwise **No**, as far as the rehearsal went.
 
 ### `report.json`
 
@@ -310,7 +328,11 @@ Reference:
   optional `change`), `snapshot` (`tag`, optional `field`: a dotted path such as `summary.tables`, or the path `diff` prints, `wines[id=7].soldout`, `wines[0].price`; a `[key=value]` selector must match exactly one item), `code` (`ref`: `path/file.ts:12` or `…:12-20`).
 - **Findings:** `id`, `title`, `sheet`, `promise` (required for a `blocker`), `area`
   (`product` | `offer` | `delivery`), `severity` (`blocker` | `friction`),
-  `after_intervention` (default `false`), `evidence`, optional `complaints[]`.
+  `after_intervention` (default `false`), `evidence`, optional `complaints[]` and, only with a
+  `baseline`, `origin`: `{ type: "new" | "existing", reason, evidence[] }` (`screenshot` or
+  `code`, of the live version and never the finding's own) or `{ type: "unknown" }`, the default.
+  Example: `"origin": { "type": "existing", "reason": "The live version prints the old price
+  too.", "evidence": [{ "type": "code", "ref": "src/print.ts:41" }] }`.
 - **Dismissed:** `title`, `type` (`environment_artifact` | `false_positive` |
   `unconfirmed`), `reason`, optional `sheet` and `complaints[]`.
 - **Untested:** `text`, `reason`, optional `sheet`.
@@ -346,8 +368,9 @@ a promise that "another sheet already did" is `untested` with that reason.
 **Feature mode** ("is this feature solid enough to merge?"). One or two sheets with
 promises taken from the feature's **acceptance criteria** (happy path, mobile, a role without
 permission, a reload or double submit), a single act (empty `day_2`) and `S_0 → S_1`. Arm A
-reads **only the branch diff** and the code it touches. `bets.md` is optional. When you
-present the report, say it covers that feature, never "the product is ready".
+reads **only the branch diff** and the code it touches. `bets.md` is optional. If the product
+is already live, declare the `baseline`: whether the change makes anything worse is what decides
+the merge. When you present the report, say it covers that feature, never "the product is ready".
 
 **Full product** (several waves). Generate a map once with `paperfolk init --map`, review it
 with the owner and keep `map.yaml` at the project root. Split the product into domain waves

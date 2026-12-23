@@ -6,7 +6,12 @@
 // reported, never guessed.
 
 export type PathLookup =
-  | { readonly found: true; readonly value: unknown }
+  | {
+      readonly found: true;
+      readonly value: unknown;
+      /** The keys and positions walked, whatever form the path was written in. */
+      readonly at: ReadonlyArray<string>;
+    }
   | { readonly found: false; readonly reason: string };
 
 type Step = { readonly key: string } | { readonly selector: string };
@@ -43,21 +48,32 @@ function steps(path: string): Step[] | string {
   return out.length === 0 ? empty : out;
 }
 
+/** Why a path cannot be read, or null when it is well formed. */
+export function pathError(path: string): string | null {
+  const list = steps(path);
+  if (typeof list === "string") return list;
+  const bad = list.find((step) => "selector" in step && step.selector.indexOf("=") < 1);
+  return bad === undefined ? null : "a [ ] holds a position or a [key=value] selector";
+}
+
 function select(items: ReadonlyArray<unknown>, selector: string): PathLookup {
   const eq = selector.indexOf("=");
   if (eq < 1) return miss(`"[${selector}]" is not a [key=value] selector`);
   const name = selector.slice(0, eq);
   const wanted = selector.slice(eq + 1);
-  const matches = items.filter((item) => {
-    if (typeof item !== "object" || item === null || !Object.hasOwn(item, name)) return false;
+  const matches = items.flatMap((item, index) => {
+    if (typeof item !== "object" || item === null || !Object.hasOwn(item, name)) return [];
     const value = Reflect.get(item, name);
-    return (typeof value === "string" || typeof value === "number") && String(value) === wanted;
+    const same =
+      (typeof value === "string" || typeof value === "number") && String(value) === wanted;
+    return same ? [{ found: true, value: item, at: [String(index)] } as const] : [];
   });
-  if (matches.length === 0) return miss(`no item matches [${selector}]`);
+  const [only] = matches;
+  if (only === undefined) return miss(`no item matches [${selector}]`);
   if (matches.length > 1) {
     return miss(`${matches.length} items match [${selector}]: the path must pick exactly one`);
   }
-  return { found: true, value: matches[0] };
+  return only;
 }
 
 function descend(current: unknown, step: Step): PathLookup {
@@ -68,17 +84,19 @@ function descend(current: unknown, step: Step): PathLookup {
   if (typeof current !== "object" || current === null || !Object.hasOwn(current, step.key)) {
     return miss(`there is no "${step.key}"`);
   }
-  return { found: true, value: Reflect.get(current, step.key) };
+  return { found: true, value: Reflect.get(current, step.key), at: [step.key] };
 }
 
 export function lookupPath(data: unknown, path: string): PathLookup {
   const list = steps(path);
   if (typeof list === "string") return miss(list);
   let current: unknown = data;
+  const at: string[] = [];
   for (const step of list) {
     const next = descend(current, step);
     if (!next.found) return next;
     current = next.value;
+    at.push(...next.at);
   }
-  return { found: true, value: current };
+  return { found: true, value: current, at };
 }

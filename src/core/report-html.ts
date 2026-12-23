@@ -1,11 +1,21 @@
 import type { EvaluatedSheet } from "./check.js";
-import { untestedTwin } from "./coherence.js";
+import { findingsAgainst, untestedTwin } from "./coherence.js";
 import { EMPTY, type Html, hrefTo, html } from "./html.js";
 import { type Priority, priorities } from "./priorities.js";
 import { portrait } from "./report-art.js";
-import { documentPage, notices } from "./report-frame.js";
-import type { Area, Evidence, PromiseRecord, Rehearsal, Report, Seal, Verdict } from "./schemas.js";
+import { documentPage, notices, revisionLabel } from "./report-frame.js";
+import type {
+  Area,
+  Evidence,
+  Finding,
+  PromiseRecord,
+  Rehearsal,
+  Report,
+  Seal,
+  Verdict,
+} from "./schemas.js";
 import { VERDICTS } from "./schemas.js";
+import { type Origin, originOf, WORSE_QUESTION, type Worse } from "./worse.js";
 
 // report.html: one self-contained page per rehearsal. Same report, same bytes:
 // the only date printed is the seal's, and nothing is fetched (strict CSP,
@@ -17,6 +27,8 @@ export type ReportModel = {
   readonly report: Report;
   readonly sheets: ReadonlyArray<EvaluatedSheet>;
   readonly notices: ReadonlyArray<string>;
+  /** Null without a baseline: the page then says nothing about origins. */
+  readonly worse: Worse | null;
   /** Relative path from the report's folder to the rehearsal folder ("" when the same). */
   readonly base: string;
   /** When set, the report travels alone; do not link to local evidence files. */
@@ -55,6 +67,15 @@ const DISMISSED_LABEL = {
   false_positive: "False positive",
   unconfirmed: "Unconfirmed",
 } as const;
+
+const ORIGIN_LABEL: Readonly<Record<Origin, string>> = {
+  new: "New",
+  existing: "Already live",
+  unknown: "Not checked",
+};
+
+const originTag = (origin: Origin): Html =>
+  html`<span class="origin ${origin}">${ORIGIN_LABEL[origin]}</span>`;
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
@@ -136,7 +157,8 @@ function reasons(sheet: EvaluatedSheet): Html {
 }
 
 function promises(sheet: EvaluatedSheet, model: ReportModel): Html {
-  const rows = sheet.outcomes.map(({ promise, record }) => {
+  const rows = sheet.outcomes.map((outcome) => {
+    const { promise, record } = outcome;
     const ev =
       record.state === "untested"
         ? EMPTY
@@ -150,7 +172,10 @@ function promises(sheet: EvaluatedSheet, model: ReportModel): Html {
       record.state !== "untested" && record.note !== undefined
         ? html`<small class="note">${record.note}</small>`
         : EMPTY;
-    return html`<li><span class="pstate ${record.state}">${stateLabel(record)} ${crit}${tag}</span><span>${promise.text}${note}</span>${ev}</li>`;
+    const against = findingsAgainst(sheet.sheet.id, outcome, model.report.findings).map(
+      (f) => html`<small class="note against"><b>Finding</b> ${f.title}</small>`,
+    );
+    return html`<li><span class="pstate ${record.state}">${stateLabel(record)} ${crit}${tag}</span><span>${promise.text}${note}${against}</span>${ev}</li>`;
   });
   return html`<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · ${sheet.sheet.id}</h3><span>Evidence</span></div>
 <ul class="promises">${rows}</ul></section>`;
@@ -196,16 +221,27 @@ function customers(model: ReportModel, selected: number): Html {
 ${rows}<p class="hint">Select a customer to inspect the verdict.</p></div></section>`;
 }
 
-function finding(h: Report["findings"][number], n: number, model: ReportModel): Html {
+// How the finding compares with the live version, and what shows it.
+function origin(h: Finding, model: ReportModel): Html {
+  if (model.worse === null) return EMPTY;
+  const tag = originTag(originOf(h));
+  if (h.origin?.reason === undefined) return html`<div class="compared">${tag}</div>`;
+  const ev = h.origin.type === "unknown" ? [] : h.origin.evidence;
+  return html`<div class="compared">${tag}<span>${h.origin.reason}</span><div class="ev">${ev.map((e) => evidenceLink(e, model))}</div></div>`;
+}
+
+function finding(h: Finding, n: number, model: ReportModel): Html {
   const tag = h.after_intervention ? html`<span class="tag">AFTER INTERVENTION</span>` : EMPTY;
   const ev = h.evidence.map((e) => evidenceLink(e, model));
-  return html`<li><span class="num">${n}</span><div><strong>${h.title}</strong><span class="sub">${h.sheet} · ${AREA_LABEL[h.area]}${h.promise === undefined ? "" : ` · ${h.promise}`}</span>${tag}<div class="ev">${ev}</div></div></li>`;
+  return html`<li><span class="num">${n}</span><div><strong>${h.title}</strong><span class="sub">${h.sheet} · ${AREA_LABEL[h.area]}${h.promise === undefined ? "" : ` · ${h.promise}`}</span>${tag}<div class="ev">${ev}</div>${origin(h, model)}</div></li>`;
 }
 
 // Blocking findings stay in view; frictions fold away under a native
 // <details>, so the page stays short without any script.
 function findings(model: ReportModel): Html {
-  const list = model.report.findings;
+  // What the change broke comes first; without a baseline the order stays.
+  const isNew = (h: Finding): number => (originOf(h) === "new" ? 0 : 1);
+  const list = [...model.report.findings].sort((a, b) => isNew(a) - isNew(b));
   if (list.length === 0) {
     return html`<h2 class="sec" id="findings">Confirmed findings</h2><p class="empty">The rehearsal confirmed no findings.</p>`;
   }
@@ -217,10 +253,12 @@ function findings(model: ReportModel): Html {
     blockers.length === 0
       ? html`<p class="empty">No finding blocks a promise.</p>`
       : html`<ol class="findings">${shown}</ol>`;
+  const added = frictions.filter((h) => originOf(h) === "new").length;
+  const fresh = added === 0 ? "" : ` · ${added} new`;
   const rest =
     frictions.length === 0
       ? EMPTY
-      : html`<details class="folded"><summary>${frictions.length} ${plural(frictions.length, "friction", "frictions")} (they cost effort, but the promise is kept)</summary><ol class="findings">${folded}</ol></details>`;
+      : html`<details class="folded"><summary>${frictions.length} ${plural(frictions.length, "friction", "frictions")} (they cost effort, but the promise is kept)${fresh}</summary><ol class="findings">${folded}</ol></details>`;
   return html`<h2 class="sec" id="findings">Confirmed findings · ${blockers.length} ${plural(blockers.length, "blocker", "blockers")}</h2>${top}${rest}`;
 }
 
@@ -267,7 +305,8 @@ function first(model: ReportModel): Html {
     const where = [p.sheets.join(", "), p.area === null ? "" : AREA_LABEL[p.area], p.promise ?? ""]
       .filter((part) => part !== "")
       .join(" · ");
-    return html`<li><span class="lvl ${p.level}">${LEVEL_LABEL[p.level]}</span><span><strong>${p.title}</strong><small>${where}</small></span></li>`;
+    const tag = model.worse === null || p.origin === null ? EMPTY : originTag(p.origin);
+    return html`<li><span class="lvl ${p.level}">${LEVEL_LABEL[p.level]}</span><span><strong>${p.title}</strong><small>${where}${tag}</small></span></li>`;
   });
   const more = all.length - MAX_PRIORITIES;
   const tail =
@@ -277,16 +316,34 @@ function first(model: ReportModel): Html {
   return html`<section class="first" aria-labelledby="first"><h2 id="first">Fix first</h2><ol>${rows}</ol>${tail}</section>`;
 }
 
+// Two questions, two answers: a change may break nothing and still not deliver
+// what was promised, and whoever deploys has to tell them apart.
+function answers(worse: Worse, verdicts: Verdict[], overall: Verdict): Html {
+  const live = `Live version: ${revisionLabel(worse.baseline)}.`;
+  const details = [...worse.details, live];
+  return html`<div class="answers">
+<section class="${worse.answer}"><h2>${WORSE_QUESTION}</h2><p class="answer">${worse.headline}</p><p>${details.join(" ")}</p></section>
+<section class="${overall}"><h2>Does it deliver what was promised?</h2><p class="answer">${headline(verdicts)}</p></section>
+</div>`;
+}
+
 function summary(model: ReportModel, verdicts: Verdict[], overall: Verdict): Html {
   const sealed = `${model.seal.sealed_at.slice(0, 16).replace("T", " ")} UTC`;
   const figures = VERDICTS.map(
     (v) =>
       html`<div class="${v}"><dt>${VERDICT_LABEL[v]}</dt><dd>${verdicts.filter((x) => x === v).length}</dd></div>`,
   );
+  const { worse } = model;
+  const lead = worse === null ? html`<p class="lead">${headline(verdicts)}</p>` : EMPTY;
+  const large =
+    worse === null
+      ? html`<span class="stamp large ${overall}">${VERDICT_LABEL[overall]}</span>`
+      : EMPTY;
+  const both = worse === null ? EMPTY : html`${answers(worse, verdicts, overall)}\n`;
   return html`<section class="overview">
-<div class="heading"><div><div class="kicker">${verdicts.length} ${plural(verdicts.length, "customer", "customers")} · Computed verdict</div><h1>Launch Report</h1><p class="lead">${headline(verdicts)}</p></div>
-<div class="seal"><span class="stamp large ${overall}">${VERDICT_LABEL[overall]}</span><span><b>Sealed</b> ${sealed}</span></div></div>
-<dl class="figures verdicts">${figures}</dl>
+<div class="heading"><div><div class="kicker">${verdicts.length} ${plural(verdicts.length, "customer", "customers")} · Computed verdict</div><h1>Launch Report</h1>${lead}</div>
+<div class="seal">${large}<span><b>Sealed</b> ${sealed}</span></div></div>
+${both}<dl class="figures verdicts">${figures}</dl>
 </section>${first(model)}${notices(model.notices)}`;
 }
 

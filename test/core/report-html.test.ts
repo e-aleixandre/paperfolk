@@ -152,6 +152,7 @@ function model(report: unknown = reportValue, history = false): ReportModel {
     report: result.report,
     sheets: result.sheets,
     notices: result.notices,
+    worse: result.worse,
     base: "../rehearsal",
     version: "2.0.0",
   };

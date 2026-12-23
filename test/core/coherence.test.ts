@@ -332,3 +332,19 @@ describe("checkReport · blocks and interventions keep their meaning", () => {
     expect(verified([{ type: "snapshot", tag: "S_1" }, screenshot])).toEqual([]);
   });
 });
+
+describe("a verified promise named by a finding", () => {
+  it("gets one notice that lists every one of them", () => {
+    const own = { title: "x", sheet: "C1", area: "product", severity: "friction" };
+    const findings = [
+      { ...own, id: "F1", promise: "C1.a", evidence: [screenshot] },
+      { ...own, id: "F2", promise: "C1.a", evidence: [screenshot] },
+      { ...own, id: "F3", promise: "C1.b", evidence: [screenshot] },
+      { ...own, id: "F4", evidence: [screenshot] },
+    ];
+    const result = checkReport(input({ report: report({ findings }) }));
+    expect(result.ok && result.notices).toEqual([
+      "verified promises with a finding: C1.a (F1, F2). Read each finding beside its promise: if an essential part does not work, the promise is failed",
+    ]);
+  });
+});

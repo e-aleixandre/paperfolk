@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkReport, fieldValue, repoFor } from "../../src/core/check.js";
+import { checkReport, fieldValue } from "../../src/core/check.js";
+import { repoFor } from "../../src/core/code-ref.js";
 import { RehearsalSchema, type Sheet } from "../../src/core/schemas.js";
 import {
   input,
@@ -165,7 +166,7 @@ describe("change in a diff evidence", () => {
     expect(cited("wines[id=1] (Alcorta).soldout")).toEqual([]);
     expect(cited("wines[id=1].soldout")).toEqual([]);
     const product = { name: "W", revision: "r", repos: { web: "../web" } };
-    expect(repoFor(product, "constructor/x.ts")).toBe(
+    expect(repoFor({ side: "product", checkouts: product }, "constructor/x.ts")).toBe(
       "constructor/x.ts does not start with a repository of product.repos (web/…)",
     );
   });

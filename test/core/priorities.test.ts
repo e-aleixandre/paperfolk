@@ -48,15 +48,31 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1"],
         area: "product",
         promise: "c",
+        origin: "unknown",
       },
-      { level: "do_not_ship", title: "Promise b", sheets: ["C1"], area: "offer", promise: "b" },
-      { level: "do_not_ship", title: "Promise e", sheets: ["C1"], area: "offer", promise: "e" },
+      {
+        level: "do_not_ship",
+        title: "Promise b",
+        sheets: ["C1"],
+        area: "offer",
+        promise: "b",
+        origin: null,
+      },
+      {
+        level: "do_not_ship",
+        title: "Promise e",
+        sheets: ["C1"],
+        area: "offer",
+        promise: "e",
+        origin: null,
+      },
       {
         level: "insufficient_evidence",
         title: "Promise d",
         sheets: ["C1"],
         area: "delivery",
         promise: "d",
+        origin: null,
       },
       {
         level: "insufficient_evidence",
@@ -64,6 +80,7 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1"],
         area: null,
         promise: "a",
+        origin: null,
       },
       {
         level: "ship_with_help",
@@ -71,6 +88,7 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1"],
         area: "delivery",
         promise: null,
+        origin: null,
       },
       {
         level: "ship_with_help",
@@ -78,6 +96,7 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1"],
         area: "delivery",
         promise: null,
+        origin: null,
       },
     ]);
   });
@@ -96,6 +115,7 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1", "C2"],
         area: "product",
         promise: "a",
+        origin: "unknown",
       },
     ]);
   });
@@ -103,4 +123,20 @@ describe("priorities (What to fix first)", () => {
   it("is empty when nothing decides against a plain delivery", () => {
     expect(priorities([evaluated("C1", [{ id: "a", record: verified }])], [])).toEqual([]);
   });
+});
+
+it("shows, for a merged problem, the origin that asks for more attention", () => {
+  const c1 = evaluated("C1", [{ id: "a", record: fails("product") }]);
+  const c2 = evaluated("C2", [{ id: "a", record: fails("product") }]);
+  const first = finding("H1", "C1", "a", { title: "Same" });
+  const second = finding("H2", "C2", "a", { title: "Same" });
+  const evidence = [{ type: "screenshot", path: "screenshots/live.png" }] as const;
+  const from = (type: "new" | "existing", finding: Report["findings"][number]) => ({
+    ...finding,
+    origin: { type, reason: "seen live", evidence: [...evidence] },
+  });
+  const origins = (...list: Report["findings"]) => priorities([c1, c2], list).map((p) => p.origin);
+  expect(origins(from("existing", first), from("new", second))).toEqual(["new"]);
+  expect(origins(from("new", first), from("existing", second))).toEqual(["new"]);
+  expect(origins(from("existing", first), second)).toEqual(["unknown"]);
 });

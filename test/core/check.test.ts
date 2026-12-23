@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkReport, hasField, parseCodeRef, repoFor } from "../../src/core/check.js";
+import { checkReport, hasField } from "../../src/core/check.js";
+import { parseCodeRef, repoFor } from "../../src/core/code-ref.js";
 import type { Rehearsal, Sheet } from "../../src/core/schemas.js";
 import {
   input,
@@ -260,7 +261,10 @@ describe("checkReport · evidence", () => {
       `${at}[2]: README does not start with a repository of product.repos (backend/…)`,
     ]);
     expect(seen).toEqual(["../be|src/app.ts"]);
-    expect(repoFor(multi.product, "backend/x/y.ts")).toEqual({ repo: "../be", path: "x/y.ts" });
+    expect(repoFor({ side: "product", checkouts: multi.product }, "backend/x/y.ts")).toEqual({
+      repo: "../be",
+      path: "x/y.ts",
+    });
   });
 
   it("rejects a promise outcome without evidence at validation time", () => {

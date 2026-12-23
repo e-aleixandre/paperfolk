@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { type RepoState, repoNotices } from "./core/integrity.js";
-import type { Rehearsal } from "./core/schemas.js";
+import type { Checkouts, Rehearsal, Side } from "./core/schemas.js";
 import { codeOf } from "./fsx.js";
 
 // Read-only look at the product checkouts: HEAD and uncommitted files. A
@@ -42,23 +42,33 @@ export function repoState(path: string): RepoState {
   }
 }
 
+type Checkout = {
+  readonly name: string;
+  readonly path: string;
+  readonly side: Side;
+  readonly revision: string;
+};
+
 /** The declared checkouts, by the name code references use ("backend", or the repo path). */
-export function reposOf(rehearsal: Rehearsal): Array<{ name: string; path: string }> {
-  const { repo, repos } = rehearsal.product;
-  if (repos !== undefined) {
-    return Object.entries(repos).map(([name, path]) => ({
-      name: `product.repos.${name}`,
+export function reposOf({ product, baseline }: Rehearsal): Checkout[] {
+  const of = (side: Side, { repo, repos, revision }: Checkouts & { revision: string }) => {
+    const one = repo === undefined ? [] : [{ name: `${side}.repo (${repo})`, path: repo }];
+    const many = Object.entries(repos ?? {}).map(([name, path]) => ({
+      name: `${side}.repos.${name}`,
       path,
     }));
-  }
-  return repo === undefined ? [] : [{ name: `product.repo (${repo})`, path: repo }];
+    return [...one, ...many].map((checkout) => ({ ...checkout, side, revision }));
+  };
+  return [...of("product", product), ...(baseline === undefined ? [] : of("baseline", baseline))];
 }
 
 /** Notices about every declared checkout of the rehearsal in `dir`. */
 export function checkoutNotices(dir: string, rehearsal: Rehearsal): string[] {
   // A missing checkout is reported by the code evidence that cites it.
   return reposOf(rehearsal)
-    .map(({ name, path }) => ({ name, path: resolve(dir, path) }))
+    .map((checkout) => ({ ...checkout, path: resolve(dir, checkout.path) }))
     .filter(({ path }) => existsSync(path))
-    .flatMap(({ name, path }) => repoNotices(name, rehearsal.product.revision, repoState(path)));
+    .flatMap(({ name, path, revision, side }) =>
+      repoNotices(name, revision, repoState(path), side),
+    );
 }

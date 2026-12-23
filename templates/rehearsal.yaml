@@ -21,6 +21,14 @@ product:
   # repos:
   #   backend: ../comanda-backend
   #   web: ../comanda-web
+#
+# Only when you rehearse a change to something already live: the revision that
+# customers use today and, if you have it, a clean checkout of it (or `repos`).
+# The report then also answers "Does this change make anything worse?", from
+# the `origin` of each finding in report.json.
+# baseline:
+#   revision: main@9c1e2f7
+#   repo: ../comanda-live
 
 timezone: Europe/Madrid
 owner: Ana (product) # optional: who decides the launch with the report in hand

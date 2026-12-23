@@ -3,6 +3,8 @@
 // be the revision rehearsed. The shell gathers the facts (file text, git
 // state); the wording lives here so seal and check say the same thing.
 
+import type { Side } from "./schemas.js";
+
 // "<name>", never an autolink (<https://…>) or an HTML comment.
 const MARKER = /<(?![!/]|https?:|mailto:)[^<>\n]{1,60}>/g;
 
@@ -30,7 +32,12 @@ export function commitsIn(revision: string): string[] {
 }
 
 /** What makes a checkout's code lines doubtful as evidence of `revision`. */
-export function repoNotices(name: string, revision: string, state: RepoState): string[] {
+export function repoNotices(
+  name: string,
+  revision: string,
+  state: RepoState,
+  side: Side = "product",
+): string[] {
   if (!state.git) {
     const why =
       state.noBinary === true
@@ -43,11 +50,11 @@ export function repoNotices(name: string, revision: string, state: RepoState): s
   const head = state.head.toLowerCase();
   if (commits.length === 0) {
     out.push(
-      `product.revision ("${revision}") names no commit: cannot check that ${name} (at ${head.slice(0, 7)}) is what was rehearsed`,
+      `${side}.revision ("${revision}") names no commit: cannot check that ${name} (at ${head.slice(0, 7)}) is what ${side === "baseline" ? "is live" : "was rehearsed"}`,
     );
   } else if (!commits.some((sha) => head.startsWith(sha))) {
     out.push(
-      `${name} is at ${head.slice(0, 7)}, not at the rehearsed revision (${revision}): the cited lines may not be the ones that run`,
+      `${name} is at ${head.slice(0, 7)}, not at the ${side === "baseline" ? "live" : "rehearsed"} revision (${revision}): the cited lines may not be the ones that run`,
     );
   }
   if (state.dirty > 0) {

@@ -7,6 +7,7 @@ import { betsNotice } from "../core/integrity.js";
 import { formatProblem, type Problem, parseWith } from "../core/issues.js";
 import { type Rehearsal, SnapshotFileSchema } from "../core/schemas.js";
 import { nameProblems, scanFile } from "../core/secrets.js";
+import { WORSE_QUESTION, type Worse } from "../core/worse.js";
 import {
   assertPlainDir,
   isRegularInside,
@@ -163,8 +164,18 @@ function printJson(result: CheckResult, io: Io): number {
     insufficient: s.computed.insufficient,
     conditions: s.computed.conditions,
   }));
-  io.out(JSON.stringify({ ok: true, exit: result.exit, sheets, notices: result.notices }, null, 2));
+  const { exit, notices, worse } = result;
+  // Only with a baseline, so any other record keeps the same document.
+  const body = { ok: true, exit, sheets, ...(worse !== null && { worse }), notices };
+  io.out(JSON.stringify(body, null, 2));
   return result.exit;
+}
+
+function printWorse(worse: Worse, io: Io): void {
+  io.out(`${WORSE_QUESTION} ${worse.headline}.`);
+  if (worse.new.length > 0) io.out(`  new: ${worse.new.join(", ")}`);
+  if (worse.unchecked.length > 0) io.out(`  origin not checked: ${worse.unchecked.join(", ")}`);
+  for (const detail of worse.details) io.out(`  ${detail}`);
 }
 
 async function runForJson(dir: string): Promise<CheckResult> {
@@ -197,6 +208,7 @@ export async function checkCommand(args: CheckArgs, io: Io): Promise<number> {
     for (const reason of s.computed.insufficient) io.out(`  insufficient evidence: ${reason}`);
     for (const condition of s.computed.conditions) io.out(`  condition: ${condition}`);
   }
+  if (result.worse !== null) printWorse(result.worse, io);
   if (result.complaints !== null) io.out(complaintsLine(result.complaints));
   for (const notice of result.notices) io.err(`notice: ${notice}`);
   const dirArg = `--dir=${shellArg(relative(io.cwd, args.dir) || ".")}`;

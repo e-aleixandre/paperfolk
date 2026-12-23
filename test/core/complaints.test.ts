@@ -394,3 +394,57 @@ describe("checkReport · rehearsals first sealed before the rule", () => {
     expect(page).not.toContain(" open");
   });
 });
+
+describe("a complaint resolved only in another sheet", () => {
+  const other = { ...sheet, id: "C2", promises: [{ id: "C2.a", text: "Pays", critical: true }] };
+  const paid = { id: "C2.a", state: "verified", evidence: [screenshot] };
+  const own = { id: "F1", title: "Slow", area: "product", severity: "friction" };
+  const finding = (id: string) => ({ ...own, sheet: id, evidence: [screenshot], complaints });
+  const dropped = (id?: string) => ({
+    title: "No",
+    type: "unconfirmed",
+    reason: "Not seen",
+    ...(id !== undefined && { sheet: id }),
+    complaints,
+  });
+  const complaints = ["C1-day1#1"];
+  const noticed = (findings: unknown[], dismissed: unknown[], file = "C1-day1") => {
+    const first = report().sheets;
+    const cite = (item: unknown) => ({ ...(item as object), complaints: [`${file}#1`] });
+    const result = checkReport(
+      input({
+        sheets: [
+          { file: "sheets/c1.yaml", sheet },
+          { file: "sheets/c2.yaml", sheet: other },
+        ],
+        report: report({
+          sheets: [...first, { id: "C2", summary: "Fine", promises: [paid] }],
+          findings: findings.map(cite),
+          dismissed: dismissed.map(cite),
+        }),
+        diaries: [
+          { file: "diaries/C1-day1.md", text: section("None") },
+          { file: "diaries/C2-day1.md", text: section("None") },
+          { file: `diaries/${file}.md`, text: section("1. A false price") },
+        ],
+      }),
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    return result.notices.filter((n) => n.startsWith("complaints resolved only"));
+  };
+
+  it("is noticed once, naming the complaint and where it went", () => {
+    expect(noticed([], [dropped("C2")])).toEqual([
+      "complaints resolved only in another customer's sheet: C1-day1#1 (dismissed in C2). Check that each finding or dismissal answers what that customer wrote",
+    ]);
+    expect(noticed([finding("C2")], [dropped("C2")])[0]).toContain(": C1-day1#1 (in C2). ");
+  });
+
+  it("is fine when its own sheet or an item without a sheet also answers it", () => {
+    expect(noticed([finding("C1")], [dropped("C2")])).toEqual([]);
+    expect(noticed([finding("C2")], [dropped()])).toEqual([]);
+    expect(noticed([], [dropped()])).toEqual([]);
+    // Not the diary of any sheet: nothing says whose complaint it is.
+    expect(noticed([finding("C2")], [], "notes")).toEqual([]);
+  });
+});

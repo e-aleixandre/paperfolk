@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pathError } from "./snapshot-path.js";
 
 // Contracts of every file Paperfolk reads. They are strict on purpose: an
 // unknown key is far more often a typo in a promise or an evidence than a
@@ -32,31 +33,44 @@ const CodeRefSchema = z.string().regex(CODE_REF, 'use "path/to/file.ts:line" or 
 // Name of a repository in product.repos: the first segment of a code path.
 const REPO_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 
+// Local checkouts of a revision, so code evidence can be checked.
+const Checkouts = {
+  repo: Text.optional(),
+  // Several checkouts (backend, web…): "backend/src/x.ts:12" resolves
+  // against repos.backend.
+  repos: z.record(z.string(), Text).optional(),
+};
+export type Checkouts = {
+  readonly repo?: string | undefined;
+  readonly repos?: Readonly<Record<string, string>> | undefined;
+};
+/** Which revision a checkout is of: the one rehearsed, or the one live today. */
+export type Side = "product" | "baseline";
+
+const checkoutRules =
+  (side: Side) =>
+  ({ repo, repos }: Checkouts, ctx: z.RefinementCtx): void => {
+    if (repos === undefined) return;
+    const names = Object.keys(repos);
+    const refuse = (message: string) => ctx.addIssue({ code: "custom", path: ["repos"], message });
+    if (!names.every((name) => REPO_NAME.test(name))) {
+      refuse(`each ${side}.repos name is a single segment, with no "/" or spaces`);
+    }
+    if (repo !== undefined) refuse(`use ${side}.repo or ${side}.repos, not both`);
+    if (names.length === 0) refuse(`${side}.repos needs at least one repository`);
+  };
+
 export const RehearsalSchema = z.strictObject({
   version: z.literal(1),
   product: z
-    .strictObject({
-      name: Text,
-      revision: Text,
-      url: Text.optional(),
-      // Local checkout of the product, so code evidence can be checked.
-      repo: Text.optional(),
-      // Several checkouts (backend, web…): "backend/src/x.ts:12" resolves
-      // against repos.backend.
-      repos: z.record(z.string(), Text).optional(),
-    })
-    .refine((p) => Object.keys(p.repos ?? {}).every((name) => REPO_NAME.test(name)), {
-      message: 'each product.repos name is a single segment, with no "/" or spaces',
-      path: ["repos"],
-    })
-    .refine((p) => p.repo === undefined || p.repos === undefined, {
-      message: "use product.repo or product.repos, not both",
-      path: ["repos"],
-    })
-    .refine((p) => p.repos === undefined || Object.keys(p.repos).length > 0, {
-      message: "product.repos needs at least one repository",
-      path: ["repos"],
-    }),
+    .strictObject({ name: Text, revision: Text, url: Text.optional(), ...Checkouts })
+    .superRefine(checkoutRules("product")),
+  // What is live today, when the rehearsal is of a change to it. It makes the
+  // report answer whether the change makes anything worse.
+  baseline: z
+    .strictObject({ revision: Text, ...Checkouts })
+    .superRefine(checkoutRules("baseline"))
+    .optional(),
   timezone: Text,
   owner: Text.optional(),
   snapshot: z.strictObject({
@@ -92,6 +106,11 @@ export const SheetSchema = z
     customer: Text,
     profile: Text,
     starting_point: Text,
+    // Where this customer's data lives in the snapshots: restaurants[id=casa-1].
+    state_root: Text.superRefine((path, ctx) => {
+      const message = pathError(path);
+      if (message !== null) ctx.addIssue({ code: "custom", message });
+    }).optional(),
     roles: z
       .array(
         z.strictObject({
@@ -123,15 +142,18 @@ export const SheetSchema = z
   });
 export type Sheet = z.infer<typeof SheetSchema>;
 
+const ScreenshotSchema = z.strictObject({
+  type: z.literal("screenshot"),
+  path: RelativePathSchema.regex(
+    /^screenshots\/.+\.(?:png|jpe?g|webp|gif|svg)$/i,
+    "a screenshot lives in screenshots/ and is an image (.png, .jpg, .jpeg, .webp, .gif or .svg)",
+  ),
+  note: Text.optional(),
+});
+const CodeSchema = z.strictObject({ type: z.literal("code"), ref: CodeRefSchema });
+
 export const EvidenceSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("screenshot"),
-    path: RelativePathSchema.regex(
-      /^screenshots\/.+\.(?:png|jpe?g|webp|gif|svg)$/i,
-      "a screenshot lives in screenshots/ and is an image (.png, .jpg, .jpeg, .webp, .gif or .svg)",
-    ),
-    note: Text.optional(),
-  }),
+  ScreenshotSchema,
   z.strictObject({
     type: z.literal("diff"),
     from: SnapshotTagSchema,
@@ -139,7 +161,7 @@ export const EvidenceSchema = z.discriminatedUnion("type", [
     change: Text.optional(),
   }),
   z.strictObject({ type: z.literal("snapshot"), tag: SnapshotTagSchema, field: Text.optional() }),
-  z.strictObject({ type: z.literal("code"), ref: CodeRefSchema }),
+  CodeSchema,
 ]);
 export type Evidence = z.infer<typeof EvidenceSchema>;
 
@@ -197,6 +219,19 @@ export type PromiseRecord = z.infer<typeof PromiseRecordSchema>;
 export const VERDICTS = ["ship", "ship_with_help", "do_not_ship", "insufficient_evidence"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
+// Whether the baseline already has the problem. The evidence is of the live
+// version: a screenshot of it, or a file:line in the baseline checkout.
+const OriginSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.enum(["new", "existing"]),
+    reason: Text,
+    evidence: z
+      .array(z.discriminatedUnion("type", [ScreenshotSchema, CodeSchema]))
+      .min(1, "at least one piece of evidence is required"),
+  }),
+  z.strictObject({ type: z.literal("unknown"), reason: Text.optional() }),
+]);
+
 const AreaSchema = z.enum(["product", "offer", "delivery"]);
 export type Area = z.infer<typeof AreaSchema>;
 
@@ -233,6 +268,7 @@ export const ReportSchema = z.strictObject({
           severity: z.enum(["blocker", "friction"]),
           after_intervention: z.boolean().default(false),
           evidence: EvidenceList,
+          origin: OriginSchema.optional(),
           complaints: ComplaintRefs,
         })
         .refine((h) => h.severity !== "blocker" || h.promise !== undefined, {
@@ -258,6 +294,7 @@ export const ReportSchema = z.strictObject({
 });
 export type Report = z.infer<typeof ReportSchema>;
 export type SheetReport = Report["sheets"][number];
+export type Finding = Report["findings"][number];
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const Manifest = z.record(z.string(), Sha256);

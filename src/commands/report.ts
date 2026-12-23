@@ -34,6 +34,7 @@ export async function reportCommand(args: ReportArgs, io: Io): Promise<number> {
     report: result.report,
     sheets: result.sheets,
     notices: result.notices,
+    worse: result.worse,
     base,
     ...(embedded && { images: embedded.images }),
     version: VERSION,

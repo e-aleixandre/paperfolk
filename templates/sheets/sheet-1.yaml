@@ -14,6 +14,11 @@ starting_point: >-
   Account created through the official sign-up flow, with a 24-dish menu, 2
   rooms and 6 bookings for tomorrow. The owner has already signed in once.
 
+# Optional: where this customer's data lives in the snapshots, as the diff prints
+# it. `check` then rejects a diff or snapshot from outside it, so another
+# customer's change cannot pass as proof. Use it when the reader returns several.
+# state_root: accounts[id=harbor-tavern]
+
 # device: desktop | tablet | mobile (closed list; a laptop is desktop).
 # viewport is optional: WIDTHxHEIGHT. One person with two devices is two
 # roles; the blind customer is the same one and changes viewport.

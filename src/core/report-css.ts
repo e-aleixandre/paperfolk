@@ -63,6 +63,15 @@ code{font:13px/1.45 var(--mono);letter-spacing:0}
 .figures>div+div{border-left:1px solid var(--line)}
 .figures dd{color:var(--tone,var(--ink));font:700 37px/1.08 var(--serif);letter-spacing:-.04em;font-variant-numeric:lining-nums}
 .verdicts dt:before,.st:before,.lvl:before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;background:var(--tone);vertical-align:1px}
+.yes{--tone:var(--stop)}.no{--tone:var(--ship)}.unknown{--tone:var(--help)}
+.answers{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);margin-bottom:16px}
+.answers section{padding:16px 22px 19px;border-top:4px solid var(--tone)}.answers section+section{border-left:1px solid var(--line)}
+.answers h2{font:600 15px/1.35 var(--sans);letter-spacing:-.01em;color:var(--mid)}
+.answers p{font-size:14px;color:var(--mid)}.answers .answer{font:700 27px/1.16 var(--serif);letter-spacing:-.03em;color:var(--tone);margin:6px 0 9px;text-wrap:balance}
+.origin{display:inline-block;font:700 11px/1.3 var(--mono);letter-spacing:.02em;border:1px solid currentColor;border-radius:2px;padding:2px 6px 1px;white-space:nowrap}
+.origin.new{background:var(--stop);border-color:var(--stop);color:#fff}.origin.existing{color:var(--mid)}.origin.unknown{color:var(--help);border-style:dashed}
+.first small .origin{margin-left:10px}
+.compared{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin-top:11px;padding-left:11px;border-left:2px solid var(--line);font-size:13px;color:var(--mid)}.compared .ev{flex-basis:100%;margin:0}
 .first,.block,.pair,.domain,.ledger,#customers,.foot{border-top:1px solid var(--line)}
 .first,.block{padding:24px var(--pad)}.first h2{gap:12px}.first h2:before,.num{display:inline-grid;place-items:center;
   border-radius:50%;background:#ffe4ae;border:1px solid #ebc78a;color:#844c0b;font:700 16px/1 var(--mono);width:31px;height:31px;flex-shrink:0}
@@ -108,6 +117,7 @@ input:checked+label:after{border-color:var(--ink)}
 .ledger .rubric{font-size:11.5px}
 .promises .crit{display:block;color:var(--quiet);margin-top:3px}
 .note{display:block;margin-top:6px;padding-left:10px;border-left:2px solid #d49b4b;color:var(--mid);font-size:13px;line-height:1.45}
+.note.against{border-left-color:var(--stop)}.note.against b{color:var(--stop)}
 .promises li+li,.findings li+li,.list li+li{border-top:1px solid var(--hair)}
 .crit{font-size:10px;letter-spacing:.02em}.tag{display:block;width:fit-content;margin-top:4px;color:var(--stop);font-size:10px;font-weight:600}
 .ev{display:flex;flex-wrap:wrap;gap:6px 12px}.ev a,.ev code{font:12px/1.5 var(--mono);letter-spacing:0}
@@ -190,6 +200,7 @@ details[open]>summary{border-bottom:1px solid var(--line)}.folded>*:not(summary)
   h1{font-size:clamp(35px,8.5vw,43px)}h2{font-size:25px}.lead{font-size:16px;margin-top:8px;line-height:1.4}
   .seal{margin:18px 0 0;display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:11px}
   .stamp.large{font-size:11px;border-width:1.5px;padding:6px;letter-spacing:.045em;transform:rotate(-1.75deg)}
+  .answers{grid-template-columns:1fr}.answers section{padding:13px 15px 16px}.answers section+section{border-left:0}.answers .answer{font-size:25px;margin:4px 0 7px}
   .seal>span+span{text-align:right}.figures,.figures:has(>div:nth-child(6)){grid-template-columns:repeat(2,1fr)}.figures>div{padding:10px 12px;gap:2px}
   .figures>div:nth-child(odd){border-left:0}.figures>div:nth-child(n+3){border-top:1px solid var(--line)}
   .figures dd{font-size:30px}.figures dt{font-size:10px;letter-spacing:.035em}.verdicts dt:before{margin-right:5px}

@@ -1,3 +1,4 @@
+import { codeProblem, type Source } from "./code-ref.js";
 import { coherence } from "./coherence.js";
 import {
   COMPLAINTS_NOT_CHECKED,
@@ -9,6 +10,7 @@ import { type Change, diffSnapshots, underPath } from "./diff.js";
 import { type Parsed, type Problem, parseWith } from "./issues.js";
 import {
   type Evidence,
+  type Finding,
   type Manifest,
   type PromiseRecord,
   type Rehearsal,
@@ -22,7 +24,9 @@ import {
 } from "./schemas.js";
 import { describeDrift, driftOf } from "./seal.js";
 import { lookupPath } from "./snapshot-path.js";
+import { rootProblem } from "./state-root.js";
 import { type ComputedVerdict, computeVerdict, exitFor, type Outcome } from "./verdict.js";
+import { computeWorse, type Worse } from "./worse.js";
 
 // The deterministic judge. It never trusts the record it is given: every
 // promise sold must have a stated outcome, every outcome and finding must
@@ -84,16 +88,10 @@ export type CheckResult =
       readonly notices: ReadonlyArray<string>;
       /** Null when the rehearsal was first sealed before complaints were checked. */
       readonly complaints: ComplaintTally | null;
+      /** Null without a baseline in rehearsal.yaml. */
+      readonly worse: Worse | null;
       readonly exit: 0 | 1 | 3;
     };
-
-/** Splits a code reference already validated by the schema ("path:12" or "path:12-20"). */
-export function parseCodeRef(ref: string): { file: string; start: number; end: number } {
-  const at = ref.lastIndexOf(":");
-  const [start, end] = ref.slice(at + 1).split("-");
-  const first = Number(start);
-  return { file: ref.slice(0, at), start: first, end: end === undefined ? first : Number(end) };
-}
 
 /**
  * A dotted field of snapshot data (numeric indices or [key=value] selectors) as comparable text, or null when it is not
@@ -108,23 +106,6 @@ export function fieldValue(data: unknown, field: string): string | null {
 /** Whether a dotted field exists in snapshot data (or appears in a text snapshot). */
 export const hasField = (data: unknown, field: string): boolean => fieldValue(data, field) !== null;
 
-/** Which declared checkout a code path belongs to, and the path inside it. */
-export function repoFor(
-  product: Rehearsal["product"],
-  file: string,
-): { readonly repo: string; readonly path: string } | string {
-  if (product.repos !== undefined) {
-    const slash = file.indexOf("/");
-    const name = slash < 0 ? "" : file.slice(0, slash);
-    const repo = Object.hasOwn(product.repos, name) ? product.repos[name] : undefined;
-    if (repo !== undefined) return { repo, path: file.slice(slash + 1) };
-    const names = Object.keys(product.repos).join(", ");
-    return `${file} does not start with a repository of product.repos (${names}/…)`;
-  }
-  if (product.repo !== undefined) return { repo: product.repo, path: file };
-  return `declare product.repo (or product.repos) in rehearsal.yaml to check ${file}`;
-}
-
 type Ctx = {
   readonly input: CheckInput;
   readonly problems: Problem[];
@@ -134,18 +115,6 @@ type Ctx = {
 const add = (ctx: Ctx, where: string, message: string): void => {
   ctx.problems.push({ where, message });
 };
-
-function codeProblem(ref: string, ctx: Ctx): string | null {
-  const parsed = parseCodeRef(ref);
-  const target = repoFor(ctx.input.rehearsal.product, parsed.file);
-  if (typeof target === "string") return target;
-  if (parsed.end < parsed.start) return `the range of ${ref} runs backwards`;
-  const lines = ctx.input.probe.codeLines(target.repo, target.path);
-  if (lines === null) return `${parsed.file} does not exist in the repository`;
-  return parsed.end > lines
-    ? `${ref} points past the end of ${parsed.file} (${lines} lines)`
-    : null;
-}
 
 const snapshotOf = (ctx: Ctx, tag: string): SnapshotInfo | undefined =>
   ctx.input.probe.snapshots.find((s) => s.tag === tag);
@@ -201,14 +170,14 @@ function fieldProblem(found: SnapshotInfo, field: string | undefined, tag: strin
 }
 
 /** Why a piece of evidence cannot be verified on disk, or null when it can. */
-function evidenceProblem(evidence: Evidence, ctx: Ctx): string | null {
+function evidenceProblem(evidence: Evidence, ctx: Ctx, source: Source): string | null {
   switch (evidence.type) {
     case "screenshot":
       return ctx.input.probe.image(evidence.path)
         ? null
         : `screenshot ${evidence.path} does not exist or is not a regular image inside the rehearsal`;
     case "code":
-      return codeProblem(evidence.ref, ctx);
+      return codeProblem(evidence.ref, source, ctx.input.probe);
     case "snapshot": {
       const found = snapshotOf(ctx, evidence.tag);
       if (found === undefined) {
@@ -221,9 +190,17 @@ function evidenceProblem(evidence: Evidence, ctx: Ctx): string | null {
   }
 }
 
-function checkEvidence(list: ReadonlyArray<Evidence>, where: string, ctx: Ctx): void {
+function checkEvidence(
+  list: ReadonlyArray<Evidence>,
+  where: string,
+  ctx: Ctx,
+  sheet: Sheet | undefined,
+  source: Source = { side: "product", checkouts: ctx.input.rehearsal.product },
+): void {
   list.forEach((evidence, index) => {
-    const problem = evidenceProblem(evidence, ctx);
+    const problem =
+      evidenceProblem(evidence, ctx, source) ??
+      (sheet === undefined ? null : rootProblem(evidence, sheet, ctx.input));
     if (problem !== null) add(ctx, `${where}.evidence[${index}]`, problem);
   });
 }
@@ -289,7 +266,7 @@ function evaluateSheet(sheetFile: SheetFile, sr: SheetReport, ctx: Ctx): Evaluat
     } else if (outcomes.some((o) => o.promise.id === record.id)) {
       add(ctx, at, "duplicate promise");
     } else {
-      if (record.state !== "untested") checkEvidence(record.evidence, at, ctx);
+      if (record.state !== "untested") checkEvidence(record.evidence, at, ctx, sheet);
       checkMutation(promise, record, at, ctx);
       outcomes.push({ promise, record });
     }
@@ -339,6 +316,34 @@ function evaluateSheets(report: Report, ctx: Ctx): EvaluatedSheet[] {
   return out;
 }
 
+// Without a baseline nothing would show an origin, so one is a mistake, not a
+// detail to drop in silence.
+function checkOrigin({ origin, evidence }: Finding, where: string, ctx: Ctx): void {
+  if (origin === undefined) return;
+  const { baseline } = ctx.input.rehearsal;
+  if (baseline === undefined) {
+    add(
+      ctx,
+      where,
+      "needs a baseline in rehearsal.yaml, which is declared before sealing: without one, remove this origin",
+    );
+    return;
+  }
+  if (origin.type === "unknown") return;
+  const source = { side: "baseline", checkouts: baseline } as const;
+  checkEvidence(origin.evidence, where, ctx, undefined, source);
+  for (const e of origin.evidence) {
+    if (e.type !== "screenshot") continue;
+    if (evidence.some((own) => own.type === "screenshot" && own.path === e.path)) {
+      add(
+        ctx,
+        where,
+        `${e.path} is the finding's own evidence, of the rehearsed version: cite one of the live version`,
+      );
+    }
+  }
+}
+
 function checkFindings(report: Report, ctx: Ctx): void {
   const byId = new Map(ctx.input.sheets.map((f) => [f.sheet.id, f.sheet]));
   const seen = new Set<string>();
@@ -356,7 +361,8 @@ function checkFindings(report: Report, ctx: Ctx): void {
     ) {
       add(ctx, where, `sheet ${sheet.id} does not declare promise ${promise}`);
     }
-    checkEvidence(finding.evidence, where, ctx);
+    checkEvidence(finding.evidence, where, ctx, sheet);
+    checkOrigin(finding, `${where}.origin`, ctx);
   }
   const refs = [
     ...report.dismissed.map((d, i) => ({ sheet: d.sheet, where: `report.json → dismissed[${i}]` })),
@@ -419,6 +425,8 @@ export function checkReport(input: CheckInput): CheckResult {
   });
   if (problems.length > 0) return { ok: false, problems };
   const exit = exitFor(sheets.map((s) => s.computed.verdict));
+  const { baseline } = input.rehearsal;
+  const { findings } = parsed.value;
   return {
     ok: true,
     report: parsed.value,
@@ -426,6 +434,7 @@ export function checkReport(input: CheckInput): CheckResult {
     sheets,
     notices: [...ctx.notices, ...notices],
     complaints: complaints === null ? null : complaints.tally,
+    worse: baseline === undefined ? null : computeWorse(baseline.revision, sheets, findings),
     exit,
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fieldValue, hasField } from "../../src/core/check.js";
-import { lookupPath } from "../../src/core/snapshot-path.js";
+import { lookupPath, pathError } from "../../src/core/snapshot-path.js";
 
 const data = {
   restaurants: [
@@ -23,7 +23,14 @@ const data = {
 
 describe("snapshot paths", () => {
   it("walks keys and numeric indices", () => {
-    expect(lookupPath(data, "summary.tables")).toEqual({ found: true, value: 8 });
+    expect(lookupPath(data, "summary.tables")).toEqual({
+      found: true,
+      value: 8,
+      at: ["summary", "tables"],
+    });
+    expect(lookupPath(data, "restaurants.[id=def].name")).toMatchObject({
+      at: ["restaurants", "1", "name"],
+    });
     expect(fieldValue(data, "restaurants.1.name")).toBe('"Beta"');
   });
 
@@ -108,5 +115,11 @@ describe("snapshot paths", () => {
       found: false,
       reason: 'there is no "nope"',
     });
+  });
+
+  it("tells a malformed path without any data", () => {
+    expect(pathError("restaurants[id=abc].dishes.0")).toBe(null);
+    expect(pathError("restaurants..name")).toBe("the path has an empty segment");
+    expect(pathError("restaurants[abc]")).toBe("a [ ] holds a position or a [key=value] selector");
   });
 });

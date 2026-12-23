@@ -162,17 +162,23 @@ function dayOf(id: string, file: string): number {
   return Number(/^(\d+)(?:-[^/]+)?\.md$/.exec(rest)?.[1] ?? -1);
 }
 
+/** Which sheet a diary belongs to. */
+function owners(sheets: ReadonlyArray<EvaluatedSheet>): (file: string) => string | undefined {
+  // Longest first: with sheets C1 and C1-day1, a file counts for one of them.
+  const ids = sheets.map((s) => s.sheet.id).sort((a, b) => b.length - a.length);
+  return (file) => ids.find((id) => dayOf(id, file) >= 0);
+}
+
 function checkDays(
   files: ReadonlyArray<DiaryFile>,
   sheets: ReadonlyArray<EvaluatedSheet>,
   problems: Problem[],
 ): string[] {
-  // Longest first: with sheets C1 and C1-day1, a file counts for one of them.
-  const ids = sheets.map((s) => s.sheet.id).sort((a, b) => b.length - a.length);
+  const ownerOf = owners(sheets);
   return sheets.flatMap(({ sheet, outcomes }) => {
     if (outcomes.every((o) => o.record.state === "untested")) return [];
     const days = files
-      .filter(({ file }) => ids.find((id) => dayOf(id, file) >= 0) === sheet.id)
+      .filter(({ file }) => ownerOf(file) === sheet.id)
       .map(({ file }) => dayOf(sheet.id, file));
     if (days.length === 0) {
       problems.push({
@@ -237,6 +243,35 @@ function checkRefs(
   return new Set(items.flatMap((item) => item.refs));
 }
 
+// A finding shared by two customers is filed under one of them, so this can be
+// right. But it is also how a serious complaint disappears into another
+// customer's dismissal, so those go first.
+function misfiled(sheets: ReadonlyArray<EvaluatedSheet>, report: Report): string[] {
+  const ownerOf = owners(sheets);
+  const items = [
+    ...report.dismissed.map((item) => ({ ...item, dropped: true })),
+    ...report.findings.map((item) => ({ ...item, dropped: false })),
+  ];
+  const refs = new Set(items.flatMap((item) => item.complaints ?? []));
+  const found: string[] = [];
+  const dismissed: string[] = [];
+  for (const ref of refs) {
+    const owner = ownerOf(`diaries/${ref.slice(0, ref.lastIndexOf("#"))}.md`);
+    const citing = items.filter((item) => item.complaints?.includes(ref));
+    if (owner === undefined) continue;
+    if (citing.some(({ sheet }) => sheet === undefined || sheet === owner)) continue;
+    const where = [...new Set(citing.map(({ sheet }) => sheet))].join(", ");
+    if (citing.every((item) => item.dropped))
+      dismissed.push(`${plain(ref)} (dismissed in ${where})`);
+    else found.push(`${plain(ref)} (in ${where})`);
+  }
+  const elsewhere = [...dismissed, ...found];
+  if (elsewhere.length === 0) return [];
+  return [
+    `complaints resolved only in another customer's sheet: ${elsewhere.join("; ")}. Check that each finding or dismissal answers what that customer wrote`,
+  ];
+}
+
 export function checkComplaints(
   files: ReadonlyArray<DiaryFile>,
   sheets: ReadonlyArray<EvaluatedSheet>,
@@ -248,7 +283,7 @@ export function checkComplaints(
 } {
   const problems: Problem[] = [];
   const diaries = readDiaries(files, problems);
-  const notices = checkDays(files, sheets, problems);
+  const notices = [...checkDays(files, sheets, problems), ...misfiled(sheets, report)];
   const inFindings = checkRefs(
     report.findings.map((f) => ({
       where: `report.json → findings[${f.id}]`,

@@ -1,5 +1,6 @@
 import type { EvaluatedSheet } from "./check.js";
 import type { Area, Report } from "./schemas.js";
+import { type Origin, originOf } from "./worse.js";
 
 // "What to fix first": the few things that decide the launch, worst first,
 // so whoever reads only the top of the report still knows what to do.
@@ -15,6 +16,8 @@ export type Priority = {
   readonly sheets: ReadonlyArray<string>;
   readonly area: Area | null;
   readonly promise: string | null;
+  /** Null when the item is not a finding. */
+  readonly origin: Origin | null;
 };
 
 const LEVELS: ReadonlyArray<Level> = ["do_not_ship", "insufficient_evidence", "ship_with_help"];
@@ -47,9 +50,11 @@ function itemsOf(evaluated: EvaluatedSheet, findings: Report["findings"]): Item[
     const base = { level, sheet, promise: promise.id };
     if (found.length === 0) {
       const title = record.state === "untested" ? `Not tested: ${promise.text}` : promise.text;
-      out.push({ ...base, title, area });
+      out.push({ ...base, title, area, origin: null });
     }
-    for (const f of found) out.push({ ...base, title: f.title, area: f.area });
+    for (const f of found) {
+      out.push({ ...base, title: f.title, area: f.area, origin: originOf(f) });
+    }
   }
   for (const condition of evaluated.computed.conditions) {
     out.push({
@@ -58,10 +63,14 @@ function itemsOf(evaluated: EvaluatedSheet, findings: Report["findings"]): Item[
       title: condition,
       area: "delivery",
       promise: null,
+      origin: null,
     });
   }
   return out;
 }
+
+// The same problem in several customers: the origin that asks for more attention.
+const ORIGINS: ReadonlyArray<Origin | null> = ["new", "unknown", null, "existing"];
 
 const rank = (item: Item): number =>
   LEVELS.indexOf(item.level) * AREAS.length + AREAS.indexOf(item.area);
@@ -74,14 +83,15 @@ export function priorities(
   const items = sheets.flatMap((s) => itemsOf(s, findings));
   // Stable sort: within one level and area, the record's own order stays.
   const sorted = [...items].sort((a, b) => rank(a) - rank(b));
-  const out: Array<Priority & { sheets: string[] }> = [];
+  const out: Array<Priority & { sheets: string[]; origin: Origin | null }> = [];
   for (const item of sorted) {
     const twin = out.find((p) => p.level === item.level && p.title === item.title);
     if (twin === undefined) {
       const { sheet, ...rest } = item;
       out.push({ ...rest, sheets: [sheet] });
-    } else if (!twin.sheets.includes(item.sheet)) {
-      twin.sheets.push(item.sheet);
+    } else {
+      if (!twin.sheets.includes(item.sheet)) twin.sheets.push(item.sheet);
+      if (ORIGINS.indexOf(item.origin) < ORIGINS.indexOf(twin.origin)) twin.origin = item.origin;
     }
   }
   return out;

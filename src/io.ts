@@ -20,7 +20,7 @@ export const EXIT = {
   internal: 70,
 } as const;
 
-export const VERSION = "0.1.3";
+export const VERSION = "0.1.4";
 
 // Keep paths in printed commands safe to paste into a shell.
 export function shellArg(value: string): string {

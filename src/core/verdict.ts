@@ -8,6 +8,10 @@ import type { PromiseRecord, SheetPromise, Verdict } from "./schemas.js";
 
 export type Outcome = { readonly promise: SheetPromise; readonly record: PromiseRecord };
 
+/** A promise by its id, with its sheet when the id does not already say it. */
+export const promiseLabel = (sheet: string, id: string): string =>
+  id.startsWith(`${sheet}.`) ? id : `${sheet} · ${id}`;
+
 export type ComputedVerdict = {
   readonly verdict: Verdict;
   /** Why it is not a plain ship: blockers first, then missing proof. */
