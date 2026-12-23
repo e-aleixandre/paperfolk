@@ -103,8 +103,8 @@ have to change them, `paperfolk seal --force` keeps the previous seal in `histor
    failed sign-up into "0 sign-ups" and can't tell deleted from hidden. Don't change it
    midway: `check` rejects citing snapshots taken by different readers.
 5. Smoke test: before `S_0`, run the most important journey end to end, background jobs
-   included, with separate test data that does not alter the customers' starting point (a
-   screenshot per account is not enough). Then run `paperfolk snapshot S_0`.
+   included, with separate test data that does not alter the customers' starting point. Also
+   take one screenshot of each account on its device. Then run `paperfolk snapshot S_0`.
 
 ## Phase 3 · Blind customers in two acts (≈15 min)
 
@@ -155,13 +155,16 @@ there that are real images.
    `area: delivery` findings can't come out as a plain `ship`: write the guidance or setup
    under `delivery_conditions`. `promise` is optional on a `friction` finding that doesn't
    touch any promise sold. Before writing `report.json`, go through every complaint in every
-   diary and place it in `findings` or `dismissed`: leaving one in a diary can drop a real
-   blocker.
+   diary and place it in `findings` or `dismissed` (for a complaint that is true but intended,
+   or never promised, use `false_positive` and explain it in `reason`): leaving one in a diary
+   can drop a real blocker.
 2. **The state of every promise** on every sheet:
    - `verified`: the customer got it done and the evidence backs it up. When the evidence
      doesn't cover the whole promise, write what it doesn't cover in `note` — `report.html`
-     shows it beside the promise. If the uncovered part is essential to a critical promise,
-     it is not `verified`.
+     shows it beside the promise. Keep `note` for limits that leave the essential part proven.
+     If an essential part of a promise was seen not to work, it is `failed`. If an essential
+     part was never tested, it is `untested`: say what did work and what is missing in
+     `reason` (`untested` takes no `note`).
    - `failed` + `blocked_by`: `product` (the code has to change), `offer` (what was sold
      doesn't exist that way) or `delivery` (guidance or setup would fix it, but the remedy
      wasn't tested during the rehearsal).
