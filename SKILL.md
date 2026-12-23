@@ -6,8 +6,7 @@ description: Pre-launch dress rehearsal. Use it when the team asks "what happens
 # Paperfolk · pre-launch dress rehearsal
 
 The question it answers: **"what happens if we hand the product to these customers
-tomorrow?"** — in about 30 minutes, with the agents the team already uses and no extra API
-key.
+tomorrow?"** — with the agents the team already uses and no extra API key.
 
 You are the **stage manager**: you set up the rehearsal, send in the blind customers,
 triangulate what they report and write `report.json`. **You don't decide the verdict**:
@@ -44,7 +43,7 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
 8. **Say what wasn't tested.** `untested` is a valid outcome; there is no such thing as
    "green" without a scope.
 
-## Phase 0 · Prepare (≈5 min)
+## Phase 0 · Prepare
 
 1. If you were given a new kit (`rehearsal.yaml` but no `seal.json` or `report.json`), or are
    resuming this same unfinished rehearsal, continue in that folder without running `init`.
@@ -76,7 +75,7 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
    seal, **delete** `bets.md` and say so in your reply; never seal the template (`seal` and
    the report would flag it).
 
-## Phase 1 · Arm A: code only (≈5 min, no browsers)
+## Phase 1 · Arm A: code only (no browsers)
 
 A subagent reads the repo against the sheets and writes `arm-a.md`: for each promise, what
 code backs it and what risk it sees, with a full `file:line` from the root of `repo` (or with
@@ -88,7 +87,7 @@ Then run `paperfolk seal`. From here on, the sheets, `rehearsal.yaml`, `bets.md`
 `arm-a.md` are frozen (SHA-256 in `seal.json`) — these are the frozen bets. If you really
 have to change them, `paperfolk seal --force` keeps the previous seal in `history`.
 
-## Phase 2 · Environment (≈5 min)
+## Phase 2 · Environment
 
 1. Bring up a **disposable** environment (never production) with all its processes: API,
    web, workers, queues, cron. Note every PID, container and port you create. If a remote
@@ -106,7 +105,7 @@ have to change them, `paperfolk seal --force` keeps the previous seal in `histor
    included, with separate test data that does not alter the customers' starting point. Also
    take one screenshot of each account on its device. Then run `paperfolk snapshot S_0`.
 
-## Phase 3 · Blind customers in two acts (≈15 min)
+## Phase 3 · Blind customers in two acts
 
 One subagent per sheet and role, **in parallel**, each with its own browser (Playwright, or
 whatever your harness provides) at its sheet's viewport. Give each one only this:
@@ -151,7 +150,7 @@ unambiguous numbering, headings or indentation and keep their words: never inven
 or write `None` for them. If content is missing, recover the customer or repeat the act;
 otherwise leave the rehearsal unfinished.
 
-## Phase 4 · Skeptical triage, report and teardown (≈5 min)
+## Phase 4 · Skeptical triage, report and teardown
 
 1. **Triage.** Every customer complaint is a _candidate_. It's confirmed only by the browser
    **and** either state (snapshot/diff) **or** code. **Check the diary against its own
@@ -344,7 +343,7 @@ and take a snapshot between each so changes can be attributed: `S_0`, `S_1C1`, `
 (`S_1C1 → S_1C2` for C2). Don't credit two sign-ups on the same account as independent, and
 a promise that "another sheet already did" is `untested` with that reason.
 
-**Feature mode** ("is this feature solid enough to merge?", ~10 min). One or two sheets with
+**Feature mode** ("is this feature solid enough to merge?"). One or two sheets with
 promises taken from the feature's **acceptance criteria** (happy path, mobile, a role without
 permission, a reload or double submit), a single act (empty `day_2`) and `S_0 → S_1`. Arm A
 reads **only the branch diff** and the code it touches. `bets.md` is optional. When you

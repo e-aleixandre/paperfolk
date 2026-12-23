@@ -2,8 +2,8 @@
 
 **A pre-launch dress rehearsal for your product, run by the agents you already use.**
 
-Paperfolk answers one question in about 30 minutes: **"what happens if we hand the product
-to these customers tomorrow?"** The result is a **one-page launch report** with a verdict per
+Paperfolk answers one question: **"what happens if we hand the product to these customers
+tomorrow?"** The result is a **one-page launch report** with a verdict per
 customer — _ship_, _ship with help_, _do not ship_ or _insufficient evidence_ — that sorts
 what needs fixing into **product**, **offer** and **delivery**, and always says what was
 **not tested**.
@@ -163,9 +163,9 @@ full reference and an example.
 
 ## Three scales, one core
 
-- **A single feature** (1–2 sheets, one act, ~10 min): promises come from the acceptance
+- **A single feature** (1–2 sheets, one act): promises come from the acceptance
   criteria, and Arm A reads only the branch diff.
-- **A pre-launch rehearsal** (3–5 customers, two acts, ~30 min): the default.
+- **A pre-launch rehearsal** (3–5 customers, two acts): the default.
 - **Full-product coverage**: `map.yaml` (template via `npx paperfolk init --map`) lists the
   product's capabilities; each rehearsal is a regular folder whose promises cite their
   `capability`, and `paperfolk coverage` aggregates them into `coverage.html`:
