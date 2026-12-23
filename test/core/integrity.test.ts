@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { betsNotice, commitsIn, pendingMarkers, repoNotices } from "../../src/core/integrity.js";
+import {
+  baselineDoubt,
+  betsNotice,
+  commitsIn,
+  pendingMarkers,
+  repoNotices,
+  revisionOf,
+  sameRevisionNotice,
+} from "../../src/core/integrity.js";
 import { conciseNote } from "../../src/core/notices.js";
 
 describe("bets.md", () => {
@@ -70,5 +78,27 @@ describe("baseline checkouts", () => {
       "the baseline revision names no commit to check",
       "baseline repository is not a git checkout",
     ]);
+  });
+
+  it("are known to be wrong at another commit or with changes, not when unverifiable", () => {
+    const doubt = (revision: string, dirty = 0) =>
+      baselineDoubt("the baseline checkout", revision, { git: true, head, dirty });
+    expect(doubt("main@3f2a9c1")).toBe(null);
+    expect(doubt(`main@${"1".repeat(40)}`)).toBe("the baseline checkout is not at main@1111111");
+    expect(doubt("main@3f2a9c1", 1)).toBe("the baseline checkout has uncommitted changes");
+    expect(doubt("main")).toBe(null);
+    expect(baselineDoubt("x", "main@1234567", { git: false })).toBe(null);
+  });
+
+  it("take their own revision from the ones named by repository", () => {
+    expect(revisionOf("web", "backend@ab12cd3, web@ef45678")).toBe("web@ef45678");
+    expect(revisionOf("web", "ab12cd3 (backend), ef45678 (web)")).toContain("ab12cd3");
+  });
+
+  it("at the revision rehearsed leave nothing to compare, and get one notice", () => {
+    expect(sameRevisionNotice("main@3f2a9c1", undefined)).toBe(null);
+    expect(sameRevisionNotice("main@3f2a9c1", "main@1234567")).toBe(null);
+    expect(sameRevisionNotice("v2", "v1")).toBe(null);
+    expect(sameRevisionNotice("rc@3f2a9c1", `main@${head}`)).toContain("no change to compare");
   });
 });

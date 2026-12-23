@@ -16,7 +16,8 @@ starting_point: >-
 
 # Optional: where this customer's data lives in the snapshots, as the diff prints
 # it. `check` then rejects a diff or snapshot from outside it, so another
-# customer's change cannot pass as proof. Use it when the reader returns several.
+# customer's change cannot pass as proof. Use it when the reader returns several,
+# by something known before sealing, not an id the product will generate.
 # state_root: accounts[id=harbor-tavern]
 
 # device: desktop | tablet | mobile (closed list; a laptop is desktop).

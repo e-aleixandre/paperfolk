@@ -131,7 +131,10 @@ describe("check and report · a change to a live product", () => {
     expect(json(paperfolk(dir, "check", "--json"))["worse"]).toEqual({
       answer: "yes",
       headline: yes,
-      details: ["1 critical promise was not tested: C3.variance."],
+      details: [
+        "New: “The stock count is lost on reload without “Save draft””.",
+        "1 critical promise was not tested: C3.variance.",
+      ],
       baseline: "main@4c0d9f6",
       new: ["H2"],
       new_blockers: [],

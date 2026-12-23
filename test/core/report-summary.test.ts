@@ -32,7 +32,10 @@ function render(sheets: EvaluatedSheet[], extra: Partial<Report> = {}, baseline?
     report,
     sheets,
     notices: [],
-    worse: baseline === undefined ? null : computeWorse(baseline, sheets, report.findings),
+    worse:
+      baseline === undefined
+        ? null
+        : computeWorse(baseline, sheets, { findings: report.findings, doubts: [] }),
     base: "",
     version: "2",
   };
@@ -194,15 +197,23 @@ describe("a change compared with the live version", () => {
   it("says nothing about origins without a baseline, nor on what is not a finding", () => {
     const plain = render(blocked, { findings: [friction("M")] });
     expect(plain).not.toMatch(/make anything worse|class="compared"|class="origin/);
+    // A failed promise that no finding explains was not compared either.
     const only = render(
       blocked,
       { findings: [{ ...friction("M"), origin: from("existing") }] },
       "r",
     );
-    expect(only.slice(only.indexOf('id="first"'), only.indexOf('id="customers"'))).not.toContain(
-      'class="origin',
-    );
+    const first = only.slice(only.indexOf('id="first"'), only.indexOf('id="customers"'));
+    expect(first.match(/class="origin [a-z]+/g)).toEqual(['class="origin unknown']);
     expect(only).toContain("(they cost effort, but the promise is kept)</summary>");
+  });
+
+  it("prints the whole live revision once, in the footer, without local paths", () => {
+    const full = `api@${"a".repeat(40)} web@${"b".repeat(40)} copy@/home/alice/live`;
+    const page = render(blocked, { findings }, full);
+    expect(page).toContain("Live version: 2 commits.");
+    expect(page).toContain(`web@${"b".repeat(40)} copy@[local path]</code>`);
+    expect(page).not.toContain("alice");
   });
 
   it("puts a finding beside the verified promise it names, baseline or not", () => {

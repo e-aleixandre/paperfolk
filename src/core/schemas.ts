@@ -106,7 +106,7 @@ export const SheetSchema = z
     customer: Text,
     profile: Text,
     starting_point: Text,
-    // Where this customer's data lives in the snapshots: restaurants[id=casa-1].
+    // Where this customer's data lives in the snapshots: accounts[id=harbor-tavern].
     state_root: Text.superRefine((path, ctx) => {
       const message = pathError(path);
       if (message !== null) ctx.addIssue({ code: "custom", message });

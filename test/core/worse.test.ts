@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkReport } from "../../src/core/check.js";
+import { settleOrigins } from "../../src/core/origin.js";
 import { type Finding, RehearsalSchema } from "../../src/core/schemas.js";
 import { computeWorse } from "../../src/core/worse.js";
 import { input, probe, problemsOf, rehearsal, report, screenshot } from "./base.js";
@@ -25,7 +26,7 @@ const blocker = (id: string, promise: string, origin?: "new" | "existing") =>
 
 const green = [evaluated("C1", [{ id: "C1.a", record: verified }])];
 const answer = (sheets: Parameters<typeof computeWorse>[1], ...findings: Finding[]) => {
-  const { headline, details } = computeWorse("main@1", sheets, findings);
+  const { headline, details } = computeWorse("main@1", sheets, { findings, doubts: [] });
   return [headline, ...details];
 };
 
@@ -34,12 +35,19 @@ describe("does this change make anything worse?", () => {
     const red = [evaluated("C1", [{ id: "C1.a", record: fails("product") }])];
     expect(answer(green, finding("F1", "new"))).toEqual([
       "Yes: 1 new finding, and it blocks no promise",
+      "New: “F1”.",
     ]);
     expect(answer(red, blocker("F1", "C1.a", "new"))).toEqual([
       "Yes: 1 new finding, and it blocks a promise",
     ]);
     const more = [finding("F2", "new"), finding("F3", "new")];
-    expect(answer(green, ...more)).toEqual(["Yes: 2 new findings, and none blocks a promise"]);
+    expect(answer(green, ...more)).toEqual([
+      "Yes: 2 new findings, and none blocks a promise",
+      "New: “F2”, “F3”.",
+    ]);
+    const long = finding("F9", "new", { title: "x".repeat(120) });
+    const cut = `“${"x".repeat(100)}…”`;
+    expect(answer(green, ...more, long, long)[1]).toBe(`New: “F2”, “F3”, ${cut} and 1 more.`);
     expect(answer(red, blocker("F1", "C1.a", "new"), ...more)).toEqual([
       "Yes: 3 new findings, and 1 blocks a promise",
     ]);
@@ -102,6 +110,7 @@ describe("does this change make anything worse? · untested promises", () => {
     expect(answer(sheets(...many), finding("F1", "existing"))).toEqual(["We don't know", gap]);
     expect(answer(sheets(...many), finding("F1", "new"))).toEqual([
       "Yes: 1 new finding, and it blocks no promise",
+      "New: “F1”.",
       gap,
     ]);
   });
@@ -143,7 +152,7 @@ describe("origin of a finding in report.json", () => {
       report: report({ findings: [{ ...base, evidence: [screenshot], origin }] }),
       probe: {
         ...probe,
-        image: (path) => path.startsWith("screenshots/"),
+        image: (path) => path === "screenshots/ok.png" || path === live.path,
         codeLines: (repo, path) => (repo === "live" && path === "src/old.ts" ? 20 : null),
       },
     });
@@ -174,8 +183,11 @@ describe("origin of a finding in report.json", () => {
 
   it("rejects the finding's own screenshot, an origin without proof and other evidence", () => {
     expect(problemsOf(withOrigin(known(screenshot)))).toEqual([
-      `${at}: screenshots/ok.png is the finding's own evidence, of the rehearsed version: cite one of the live version`,
+      `${at}.evidence[0]: screenshots/ok.png is also evidence of the rehearsed version in this report: cite a screenshot of the live version`,
     ]);
+    expect(problemsOf(withOrigin(known({ ...live, path: "screenshots/no.png" })))[0]).toContain(
+      `${at}.evidence[0]: screenshot screenshots/no.png does not exist`,
+    );
     expect(problemsOf(withOrigin(known()))[0]).toContain("at least one piece of evidence");
     expect(problemsOf(withOrigin({ type: "new", evidence: [live] }))[0]).toContain("origin.reason");
     expect(problemsOf(withOrigin(known({ type: "snapshot", tag: "S_1" })))).toHaveLength(1);
@@ -193,4 +205,42 @@ describe("origin of a finding in report.json", () => {
       expect.objectContaining({ message: "use baseline.repo or baseline.repos, not both" }),
     );
   });
+});
+
+it("a failure is explained only by a blocker of the same kind", () => {
+  const cases = [
+    [fails("offer"), "offer"],
+    [fails("product"), "product"],
+    [fails("delivery"), "delivery"],
+    [rescue, "offer"],
+  ] as const;
+  for (const [record, kind] of cases) {
+    for (const area of ["product", "offer", "delivery"] as const) {
+      const sheets = [evaluated("C1", [{ id: "C1.a", record }])];
+      const [headline] = answer(sheets, { ...blocker("F1", "C1.a", "existing"), area });
+      const expected = area === kind ? "No, as far as the rehearsal went" : "We don't know";
+      expect(headline, `${kind} explained by ${area}`).toBe(expected);
+    }
+  }
+});
+
+it("leaves an origin unchecked only when nothing but doubtful code backs it", () => {
+  const baseline = { revision: "r", repos: { web: "../w", api: "../a" } };
+  const web = { type: "code", ref: "web/x.ts:1" } as const;
+  const api = { type: "code", ref: "api/z.ts:1" } as const;
+  const from = (...evidence: Array<typeof web | typeof api | typeof live>): Finding => ({
+    ...finding("F1"),
+    origin: { type: "existing", reason: "compared", evidence },
+  });
+  const old = new Map([["../w", "the baseline checkout of web is old"]]);
+  const doubted = settleOrigins([from(web, web)], baseline, old);
+  const reason = "Backed only by code, and the baseline checkout of web is old.";
+  expect(doubted.findings[0]?.origin).toEqual({ type: "unknown", reason });
+  expect(computeWorse("r", green, doubted).details).toEqual([
+    "1 finding was not checked against the live version.",
+    "Code evidence does not count: the baseline checkout of web is old.",
+  ]);
+  for (const fine of [from(web, live), from(web, api)]) {
+    expect(settleOrigins([fine], baseline, old)).toEqual({ findings: [fine], doubts: [] });
+  }
 });

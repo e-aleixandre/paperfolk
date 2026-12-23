@@ -1,4 +1,5 @@
 import { EMPTY, type Html, html, publicText, trusted } from "./html.js";
+import { shortHashes } from "./integrity.js";
 import { conciseNote } from "./notices.js";
 import { BRAND } from "./report-art.js";
 import { REPORT_CSS } from "./report-css.js";
@@ -36,7 +37,7 @@ ${group("Integrity notices", alerts)}${group("Environment notes", routine)}</det
 }
 
 export function revisionLabel(revision: string): string {
-  const short = publicText(revision).replace(/\b([\da-f]{7})[\da-f]{5,57}\b/gi, "$1");
+  const short = shortHashes(publicText(revision));
   if (short.length <= 22) return short;
   if (short.includes(" → ")) return "Before → After";
   if (short.includes(" · ")) return "Mixed revisions";

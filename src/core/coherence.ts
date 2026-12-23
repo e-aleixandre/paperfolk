@@ -110,7 +110,7 @@ function duplicates(input: CoherenceInput, out: Out): void {
 }
 
 // The blocker a promise's state stands for: what failed, or what a rescue carried.
-function blockerOf(record: PromiseRecord): Blocker | null {
+export function blockerOf(record: PromiseRecord): Blocker | null {
   if (record.state === "failed") return record.blocked_by;
   if (record.state !== "after_intervention") return null;
   return record.intervention.type === "rescue" ? record.intervention.blocked_by : "delivery";

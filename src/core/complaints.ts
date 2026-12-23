@@ -1,5 +1,5 @@
 import type { EvaluatedSheet } from "./check.js";
-import { publicText } from "./html.js";
+import { publicText, quoted } from "./html.js";
 import type { Problem } from "./issues.js";
 import type { Report } from "./schemas.js";
 import { secretKinds } from "./secrets.js";
@@ -131,8 +131,6 @@ export function parseComplaints(diary: string): Parsed {
   return parseItems(body);
 }
 
-const MAX_QUOTE = 100;
-
 // Text or file names of a record on one line, with nothing that acts on the
 // terminal and no local paths. The secret guard reads line by line, so a
 // credential wrapped over two lines only shows up once they are joined.
@@ -146,11 +144,7 @@ function plain(text: string): string {
     : publicText(flat);
 }
 
-function quote(complaint: Complaint): string {
-  const text = plain(complaint.parts.join(" "));
-  const short = Array.from(text).slice(0, MAX_QUOTE).join("").trimEnd();
-  return `“${short}${short === text ? "" : "…"}”`;
-}
+const quote = (complaint: Complaint): string => quoted(plain(complaint.parts.join(" ")));
 
 const nameOf = (file: string): string => file.slice("diaries/".length, -".md".length);
 

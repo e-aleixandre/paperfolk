@@ -1,8 +1,15 @@
 import type { EvidenceProbe } from "./check.js";
 import type { Checkouts, Side } from "./schemas.js";
 
-// Code evidence: "path/to/file.ts:12-20" inside a declared checkout, of the
-// rehearsed revision or, for the origin of a finding, of the live one.
+// Evidence that lives on disk: images of the rehearsal, and "path/to/file.ts:12-20"
+// inside a declared checkout, of the rehearsed revision or, for the origin of a
+// finding, of the live one.
+
+/** Why a screenshot cannot be shown, or null when it can. */
+export const imageProblem = (path: string, probe: EvidenceProbe): string | null =>
+  probe.image(path)
+    ? null
+    : `screenshot ${path} does not exist or is not a regular image inside the rehearsal`;
 
 /** Splits a code reference already validated by the schema ("path:12" or "path:12-20"). */
 export function parseCodeRef(ref: string): { file: string; start: number; end: number } {

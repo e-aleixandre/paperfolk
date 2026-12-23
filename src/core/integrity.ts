@@ -31,6 +31,42 @@ export function commitsIn(revision: string): string[] {
   return (revision.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).map((sha) => sha.toLowerCase());
 }
 
+/** Full commit ids cut to seven characters, as git prints them. */
+export const shortHashes = (revision: string): string =>
+  revision.replace(/\b([\da-f]{7})[\da-f]{5,57}\b/gi, "$1");
+
+const isAt = (commits: ReadonlyArray<string>, head: string): boolean =>
+  commits.some((sha) => head.toLowerCase().startsWith(sha));
+
+/**
+ * Why a baseline checkout is known not to hold the live code, or null. One that
+ * cannot be verified (an export, a revision with no commit) only gets a notice.
+ */
+export function baselineDoubt(name: string, revision: string, state: RepoState): string | null {
+  if (!state.git) return null;
+  const commits = commitsIn(revision);
+  if (commits.length > 0 && !isAt(commits, state.head))
+    return `${name} is not at ${shortHashes(revision)}`;
+  return state.dirty > 0 ? `${name} has uncommitted changes` : null;
+}
+
+/** "backend@ab12cd3 web@ef45678" → what it says of one repository, or all of it. */
+export function revisionOf(repo: string, revision: string): string {
+  const own = revision.split(/[\s,;]+/).filter((part) => part.startsWith(`${repo}@`));
+  return own.length === 0 ? revision : own.join(" ");
+}
+
+/** A baseline equal to what was rehearsed leaves no change to compare. */
+export function sameRevisionNotice(product: string, baseline: string | undefined): string | null {
+  if (baseline === undefined) return null;
+  const key = (revision: string): string => {
+    const commits = commitsIn(revision).map((sha) => sha.slice(0, 7));
+    return commits.length === 0 ? revision : commits.sort().join(" ");
+  };
+  if (key(product) !== key(baseline)) return null;
+  return "baseline.revision is the revision rehearsed: there is no change to compare, unless the two run with different settings";
+}
+
 /** What makes a checkout's code lines doubtful as evidence of `revision`. */
 export function repoNotices(
   name: string,
@@ -47,14 +83,14 @@ export function repoNotices(
   }
   const out: string[] = [];
   const commits = commitsIn(revision);
-  const head = state.head.toLowerCase();
+  const head = state.head.slice(0, 7).toLowerCase();
   if (commits.length === 0) {
     out.push(
-      `${side}.revision ("${revision}") names no commit: cannot check that ${name} (at ${head.slice(0, 7)}) is what ${side === "baseline" ? "is live" : "was rehearsed"}`,
+      `${side}.revision ("${revision}") names no commit: cannot check that ${name} (at ${head}) is what ${side === "baseline" ? "is live" : "was rehearsed"}`,
     );
-  } else if (!commits.some((sha) => head.startsWith(sha))) {
+  } else if (!isAt(commits, state.head)) {
     out.push(
-      `${name} is at ${head.slice(0, 7)}, not at the ${side === "baseline" ? "live" : "rehearsed"} revision (${revision}): the cited lines may not be the ones that run`,
+      `${name} is at ${head}, not at the ${side === "baseline" ? "live" : "rehearsed"} revision (${revision}): the cited lines may not be the ones that run`,
     );
   }
   if (state.dirty > 0) {

@@ -1,4 +1,7 @@
 import type { EvaluatedSheet } from "./check.js";
+import { blockerOf } from "./coherence.js";
+import { quoted } from "./html.js";
+import type { Settled } from "./origin.js";
 import type { Finding } from "./schemas.js";
 import { type Outcome, promiseLabel } from "./verdict.js";
 
@@ -22,7 +25,7 @@ export type Worse = {
   readonly new: ReadonlyArray<string>;
   readonly new_blockers: ReadonlyArray<string>;
   readonly unchecked: ReadonlyArray<string>;
-  /** Failed or rescued promises that no blocker finding explains. */
+  /** Failed or rescued promises with no blocker finding of the same kind. */
   readonly unexplained: ReadonlyArray<string>;
   readonly untested_critical: ReadonlyArray<string>;
 };
@@ -53,9 +56,9 @@ function yes(found: number, blockers: number): string {
 
 const MAX_NAMED = 3;
 
-function named(promises: ReadonlyArray<string>): string {
-  const more = promises.length - MAX_NAMED;
-  return `${promises.slice(0, MAX_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+function named(list: ReadonlyArray<string>): string {
+  const more = list.length - MAX_NAMED;
+  return `${list.slice(0, MAX_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 const were = (n: number, one: string): string => `${n} ${one}${n === 1 ? " was" : "s were"}`;
@@ -78,7 +81,7 @@ function gapsIn(gaps: Pick<Worse, "unchecked" | "unexplained" | "untested_critic
 export function computeWorse(
   baseline: string,
   sheets: ReadonlyArray<EvaluatedSheet>,
-  findings: ReadonlyArray<Finding>,
+  { findings, doubts }: Settled,
 ): Worse {
   const of = (origin: Origin) => findings.filter((f) => originOf(f) === origin);
   const ids = (list: ReadonlyArray<Finding>) => list.map((f) => f.id);
@@ -93,7 +96,11 @@ export function computeWorse(
       (outcome, sheet) =>
         wentWrong(outcome) &&
         !findings.some(
-          (f) => f.severity === "blocker" && f.sheet === sheet && f.promise === outcome.promise.id,
+          (f) =>
+            f.severity === "blocker" &&
+            f.sheet === sheet &&
+            f.promise === outcome.promise.id &&
+            f.area === blockerOf(outcome.record),
         ),
     ),
     untested_critical: promisesWhere(
@@ -102,9 +109,13 @@ export function computeWorse(
     ),
   };
   const gaps = gapsIn(rest);
+  if (doubts.length > 0) gaps.splice(1, 0, `Code evidence does not count: ${doubts.join("; ")}.`);
   if (added.length > 0) {
     const headline = yes(added.length, rest.new_blockers.length);
-    return { answer: "yes", headline, details: gaps, ...rest };
+    // "Fix first" shows blockers; new frictions alone sit inside a folded list.
+    const titles = added.map((f) => quoted(f.title));
+    const names = rest.new_blockers.length === 0 ? [`New: ${named(titles)}.`] : [];
+    return { answer: "yes", headline, details: [...names, ...gaps], ...rest };
   }
   if (gaps.length > 0) {
     return { answer: "unknown", headline: "We don't know", details: gaps, ...rest };

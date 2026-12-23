@@ -3,7 +3,7 @@ import { join, relative, resolve } from "node:path";
 import type { CheckResult, EvidenceProbe, SnapshotInfo } from "../core/check.js";
 import { checkReport } from "../core/check.js";
 import { complaintsLine, type DiaryFile } from "../core/complaints.js";
-import { betsNotice } from "../core/integrity.js";
+import { betsNotice, sameRevisionNotice } from "../core/integrity.js";
 import { formatProblem, type Problem, parseWith } from "../core/issues.js";
 import { type Rehearsal, SnapshotFileSchema } from "../core/schemas.js";
 import { nameProblems, scanFile } from "../core/secrets.js";
@@ -16,7 +16,7 @@ import {
   UsageError,
   within,
 } from "../fsx.js";
-import { checkoutNotices, reposOf } from "../git.js";
+import { inspectCheckouts, reposOf } from "../git.js";
 import { isImageInside } from "../images.js";
 import { EXIT, type Io, shellArg } from "../io.js";
 import {
@@ -61,18 +61,24 @@ function makeProbe(
       const repo = resolve(dir, declared);
       if (within(dir, join(repo, path))) return null;
       const text = readTextInsideSync(repo, path);
-      return text === null ? null : text.replace(/\n$/, "").split("\n").length;
+      if (text === null) return null;
+      return text === "" ? 0 : text.replace(/\n$/, "").split("\n").length;
     },
     snapshots,
     diffFile: (from, to) => isRegularInside(dir, `snapshots/diff-${from}-${to}.txt`),
   };
 }
 
-/** Notices shared by seal and check: unfilled bets and doubtful checkouts. */
-export async function integrityNotices(dir: string, rehearsal: Rehearsal): Promise<string[]> {
+/** Shared by seal and check: unfilled bets and doubtful checkouts. */
+export async function inspectIntegrity(dir: string, rehearsal: Rehearsal) {
   const bets = await readInside(dir, "bets.md");
-  const notice = betsNotice(bets === null ? null : bets.toString("utf8"));
-  return [...(notice === null ? [] : [notice]), ...checkoutNotices(dir, rehearsal)];
+  const { notices, doubtful } = inspectCheckouts(dir, rehearsal);
+  const { product, baseline } = rehearsal;
+  const own = [
+    betsNotice(bets === null ? null : bets.toString("utf8")),
+    sameRevisionNotice(product.revision, baseline?.revision),
+  ];
+  return { notices: [...own.filter((notice) => notice !== null), ...notices], doubtful };
 }
 
 // Every file under `folder`, subfolders included. A symlink is listed as a
@@ -143,7 +149,7 @@ export async function runCheck(
     manifest: await currentManifest(dir),
     probe: makeProbe(dir, rehearsal, snapshots, image),
     diaries,
-    notices: await integrityNotices(dir, rehearsal),
+    ...(await inspectIntegrity(dir, rehearsal)),
   });
   return { loaded, result };
 }

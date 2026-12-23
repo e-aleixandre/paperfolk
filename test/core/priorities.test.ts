@@ -56,7 +56,7 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1"],
         area: "offer",
         promise: "b",
-        origin: null,
+        origin: "unknown",
       },
       {
         level: "do_not_ship",
@@ -64,7 +64,7 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1"],
         area: "offer",
         promise: "e",
-        origin: null,
+        origin: "unknown",
       },
       {
         level: "insufficient_evidence",
@@ -72,7 +72,7 @@ describe("priorities (What to fix first)", () => {
         sheets: ["C1"],
         area: "delivery",
         promise: "d",
-        origin: null,
+        origin: "unknown",
       },
       {
         level: "insufficient_evidence",
@@ -125,18 +125,13 @@ describe("priorities (What to fix first)", () => {
   });
 });
 
-it("shows, for a merged problem, the origin that asks for more attention", () => {
-  const c1 = evaluated("C1", [{ id: "a", record: fails("product") }]);
-  const c2 = evaluated("C2", [{ id: "a", record: fails("product") }]);
-  const first = finding("H1", "C1", "a", { title: "Same" });
-  const second = finding("H2", "C2", "a", { title: "Same" });
-  const evidence = [{ type: "screenshot", path: "screenshots/live.png" }] as const;
-  const from = (type: "new" | "existing", finding: Report["findings"][number]) => ({
-    ...finding,
-    origin: { type, reason: "seen live", evidence: [...evidence] },
-  });
-  const origins = (...list: Report["findings"]) => priorities([c1, c2], list).map((p) => p.origin);
-  expect(origins(from("existing", first), from("new", second))).toEqual(["new"]);
-  expect(origins(from("new", first), from("existing", second))).toEqual(["new"]);
-  expect(origins(from("existing", first), second)).toEqual(["unknown"]);
+it("does not merge the same problem when it is new for one customer and not for another", () => {
+  const sheets = ["C1", "C2"].map((id) => evaluated(id, [{ id: "a", record: fails("product") }]));
+  const evidence = [{ type: "screenshot" as const, path: "screenshots/live.png" }];
+  const from = (sheet: string, type: "new" | "existing") =>
+    finding(sheet, sheet, "a", { title: "Same", origin: { type, reason: "seen", evidence } });
+  const rows = (...list: Report["findings"]) =>
+    priorities(sheets, list).map((p) => `${p.sheets.join("+")} ${p.origin}`);
+  expect(rows(from("C1", "existing"), from("C2", "new"))).toEqual(["C1 existing", "C2 new"]);
+  expect(rows(from("C1", "new"), from("C2", "new"))).toEqual(["C1+C2 new"]);
 });

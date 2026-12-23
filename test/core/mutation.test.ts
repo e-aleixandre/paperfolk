@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkReport, fieldValue } from "../../src/core/check.js";
-import { repoFor } from "../../src/core/code-ref.js";
+import { repoFor } from "../../src/core/evidence.js";
 import { RehearsalSchema, type Sheet } from "../../src/core/schemas.js";
 import {
   input,

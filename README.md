@@ -106,8 +106,8 @@ codes stay the same.
 
 | If… | Answer |
 | --- | --- |
-| any finding is `new` | **Yes**, with how many and how many block a promise |
-| otherwise: a finding's origin was not checked, a failed or rescued promise has no blocker finding, or a critical promise is `untested` | **We don't know**, with what is missing |
+| any finding is `new` | **Yes**, with how many and how many block a promise (if none does, their titles) |
+| otherwise: a finding's origin was not checked, a failed or rescued promise has no blocker finding of the same kind, or a critical promise is `untested` | **We don't know**, with what is missing |
 | otherwise | **No**, as far as the rehearsal went, with how many non-critical promises were not tested |
 
 ## Schemas
@@ -125,7 +125,7 @@ Unknown keys are an error (almost always a typo). Check your files with
 | `product.repo` | no | Local checkout where `check` verifies every `file:line`. Ideally a clean tree at `revision` (`git worktree add`); with an export (`git archive`), the report warns that the commit can't be verified. |
 | `product.repos` | no | Instead of `repo`, for products spanning several repositories: `{ backend: ../api, web: ../web }`. Code is cited with the repo name first: `backend/src/x.php:12`. |
 | `baseline.revision` | with `baseline` | The commit that is live today, when rehearsing a change to it. |
-| `baseline.repo`, `baseline.repos` | no | Its checkout, declared like the product's, where `check` verifies the `file:line` of an `origin`. |
+| `baseline.repo`, `baseline.repos` | no | Its checkout, declared like the product's, where `check` verifies the `file:line` of an `origin`. Code from a checkout at another commit, or with uncommitted or untracked files, does not count. With several, name each commit as `backend@ab12cd3 web@ef45678` so each one is compared with its own. |
 | `timezone`, `owner` | yes / no | `owner` is whoever decides the launch with the report in hand. |
 | `snapshot.command` | yes | Reader program and its arguments (no shell); it receives the tag as its last argument. |
 | `snapshot.read_only`, `snapshot.read_only_how` | yes | `true`, and how read-only access is guaranteed. |
@@ -139,7 +139,7 @@ Unknown keys are an error (almost always a typo). Check your files with
 | Key | Required | Description |
 | --- | --- | --- |
 | `version`, `id`, `customer`, `profile`, `starting_point` | yes | |
-| `state_root` | no | Where this customer's data lives in the snapshots (`accounts[id=harbor-tavern]`). `check` then rejects a diff or snapshot, cited by this sheet or its findings, whose path is not inside it. Needs JSON snapshots. |
+| `state_root` | no | Where this customer's data lives in the snapshots (`accounts[id=harbor-tavern]`). `check` then rejects a diff or snapshot, cited by this sheet or its findings, whose path is not inside it. It compares the customer with itself even if the list is reordered. Needs JSON snapshots. |
 | `roles[]` | yes (≥1) | `role`, `device` and an optional `viewport` (`390x844`). `device` is a closed list: **`desktop` \| `tablet` \| `mobile`** (a laptop is `desktop`). One person with two devices is two roles. |
 | `promises[]` | yes (≥1) | `id`, `text`, `critical`; optionally `depends_on`, `mutates_state: true` and `capability` (an id from `map.yaml`). A `mutates_state` promise writes data: to verify it, `check` requires a diff with a `change`, a snapshot whose `field` differs from the first one, or a `no_reader` explaining why neither is possible. |
 | `day_1` | yes (≥1) | Day 1 tasks, in business language. |

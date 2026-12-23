@@ -25,10 +25,18 @@ function isHtml(part: Part): part is Html {
 // roots, including relative paths that climb out through the machine root and
 // paths inside Markdown emphasis.
 const LOCAL_PATH =
-  /(?<=(?:^|[\s([{:=<>"'`])[*_~]{0,5})(?:file:\/\/\/|[a-z]:[/\\]|\\\\|(?:\/|(?:\.\.\/)+)(?:home|Users|private|var|tmp|opt|srv|etc|usr|root|mnt|Volumes|nix|run|workspaces?)\/)[^\s,;()\]}<>"'`]+(?<![.:!?…*_~])/gi;
+  /(?<=(?:^|[\s([{:=<>"'`@])[*_~]{0,5})(?:file:\/\/\/|[a-z]:[/\\]|\\\\|(?:\/|(?:\.\.\/)+)(?:home|Users|private|var|tmp|opt|srv|etc|usr|root|mnt|Volumes|nix|run|workspaces?)\/)[^\s,;()\]}<>"'`]+(?<![.:!?…*_~])/gi;
 
 export function publicText(text: string): string {
   return text.replace(LOCAL_PATH, "[local path]");
+}
+
+const MAX_QUOTE = 100;
+
+/** Text of the record inside a sentence, cut when it is long. */
+export function quoted(text: string): string {
+  const short = Array.from(text).slice(0, MAX_QUOTE).join("").trimEnd();
+  return `“${short}${short === text ? "" : "…"}”`;
 }
 
 /** A path relative to the output can still expose a user's home directory. */

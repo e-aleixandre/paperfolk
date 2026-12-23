@@ -61,8 +61,10 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
    unless that is literally what was sold. Set
    `mutates_state: true` on every promise that writes data (sign-up, sold out, deletion…):
    `check` won't accept screenshots alone as proof for it. If the state reader returns several
-   customers, give each sheet its `state_root` (`accounts[id=harbor-tavern]`): `check` then
-   rejects a diff or snapshot from outside it. Across the sheets, include:
+   customers, give each sheet its `state_root`, by something you fix before sealing, such as the
+   account slug (`accounts[id=harbor-tavern]` with the example reader), not an id the product
+   will generate: `check` then rejects a diff or snapshot from outside it. Across the sheets,
+   include:
    - at least one empty account: it's the sheet that pays off most. If there isn't one, don't
      fake it: declare it under `untested` in the report;
    - at least one data set the team has not used while building: the usual one hides gaps;
@@ -75,7 +77,8 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
    repositories use `repos: { backend: …, web: … }` and cite `backend/…`, `web/…`), the state
    reader (`label_field: name` for readable diffs) and the teardown. If you are rehearsing
    **a change to something already live**, add `baseline`: its `revision` (what customers use
-   today; ask, don't assume the main branch) and a clean checkout of it in `repo` or `repos`.
+   today; ask, don't assume the main branch) and a clean checkout of it in `repo` or `repos`
+   (code from one at another commit, or with uncommitted or untracked files, does not count).
    Validate with `paperfolk seal --dry-run` before moving on: it writes nothing.
 4. Ask the owner for their **bets** in `bets.md`: what they think will break, what will work
    and what can't be tested. Bets are optional: if the owner doesn't provide them before the
@@ -161,8 +164,7 @@ otherwise leave the rehearsal unfinished.
 1. **Triage.** Every customer complaint is a _candidate_. It's confirmed only by the browser
    **and** either state (snapshot/diff) **or** code. **Check the diary against its own
    screenshots** before believing it: if they disagree, the screenshot wins; if there's no
-   screenshot of the step, it's an unconfirmed candidate. Actively look
-   for the innocent explanation: an environment artifact (worker not started, data inserted
+   screenshot of the step, it's an unconfirmed candidate. Actively look for the innocent explanation: an environment artifact (worker not started, data inserted
    via SQL, shared cookie, outside service hours) or a false positive (two adjacent tables
    aren't overlapping tables). Anything unconfirmed goes under `dismissed`, never up top.
    Every confirmed finding has a `severity`: `blocker` (it prevents the promise named in
@@ -174,17 +176,17 @@ otherwise leave the rehearsal unfinished.
    the `complaints` of a finding or a dismissed item (if it is true but intended, or never
    promised, use `false_positive` and explain it in `reason`). `check` rejects the report while
    one is cited nowhere, but it can't tell whether the triage is right or the list complete:
-   read the whole diary and triage the problems it tells too, listed or not. It warns when a
-   complaint is dismissed only in another customer's sheet. Before leaving a promise
-   `verified` when a finding names it, read both again. With `state_root`, a finding about data
-   leaking between customers goes under the affected customer, or is proven by a screenshot or
-   code.
+   read the whole diary and triage the problems it tells too, listed or not. Before leaving a
+   promise `verified` when a finding names it, read both again. With `state_root`, a finding
+   about data leaking between customers goes under the affected customer, or is proven by a
+   screenshot or code.
    **With a `baseline`, find the `origin` of every finding**, frictions included: repeat the
-   failing step on the live revision in a disposable environment, or read that revision's code.
-   Never write to production. It is `existing` if the live version does the same, `new` if it
+   failing step on the live revision, in a disposable environment with its own database (never
+   production, nor the rehearsal's), or read that revision's code. It is `existing` if the live version does the same, `new` if it
    doesn't (also when that part is not there yet). Give a one-sentence `reason` and `evidence`
-   from the live version: a screenshot of it, or a `file:line` in the baseline checkout. If you
-   couldn't check, leave it out: "We don't know" is a valid answer, a guess is not.
+   from the live version: a screenshot of it, saved in `screenshots/live/` and cited nowhere
+   else, or a `file:line` in the baseline checkout. To show that a screen did not exist, cite
+   where it would be, such as the baseline's list of routes. If you couldn't check, leave it out: "We don't know" is a valid answer, a guess is not.
 2. **The state of every promise** on every sheet:
    - `verified`: the customer got it done and the evidence backs it up. When the evidence
      doesn't cover the whole promise, write what it doesn't cover in `note` — `report.html`
@@ -194,7 +196,8 @@ otherwise leave the rehearsal unfinished.
      `reason` (`untested` takes no `note`).
    - `failed` + `blocked_by`: `product` (the code has to change), `offer` (what was sold
      doesn't exist that way) or `delivery` (guidance or setup would fix it, but the remedy
-     wasn't tested during the rehearsal).
+     wasn't tested during the rehearsal). With a `baseline`, every `failed` or rescued promise
+     needs a `blocker` finding whose `area` is its `blocked_by`, or the answer is "We don't know".
    - `after_intervention` + `intervention.type`:
      - `delivery_setup`: the remedy is ordinary delivery setup and **was tested** (e.g.
        filling in the restaurant's phone number on the public page unblocked groups of 9+).
@@ -239,8 +242,8 @@ something sealed changed, a snapshot predates the first seal or a diff runs back
 
 With a `baseline`, `check` also answers "Does this change make anything worse?", which changes
 neither the verdicts nor the exit code: **Yes** with any `new` finding; otherwise **We don't
-know** while a finding has no checked origin, a failed or rescued promise has no `blocker`
-finding that explains it, or a critical promise is `untested`; otherwise **No**, as far as the
+know** while a finding has no checked origin, a failed or rescued promise has no matching
+`blocker` finding, or a critical promise is `untested`; otherwise **No**, as far as the
 rehearsal went.
 
 ### `report.json`
@@ -319,35 +322,29 @@ rehearsal went.
 
 Reference:
 
-- **Per sheet:** `id`, `summary`, `promises[]`; optional `delivery_conditions[]`,
-  `fix: { product, offer, delivery }` (each list defaults to empty) and `written_verdict`
-  (`ship` | `ship_with_help` | `do_not_ship` | `insufficient_evidence`).
-- **Promises, by `state`:** `verified` (`evidence`, optional `no_reader` and `note`);
-  `failed` (`blocked_by`: `product` | `offer` | `delivery`, `evidence`, optional `note`);
-  `after_intervention` (`intervention`: `{ type: "delivery_setup", description }` or
-  `{ type: "rescue", description, blocked_by: "product" | "offer" }`, `evidence`,
-  optional `no_reader` and `note`); `untested` (`reason`).
-- **Evidence, by `type`:** `screenshot` (`path`, optional `note`), `diff` (`from`, `to`,
-  optional `change`), `snapshot` (`tag`, optional `field`: a dotted path such as `summary.tables`, or the path `diff` prints, `wines[id=7].soldout`, `wines[0].price`; a `[key=value]` selector must match exactly one item), `code` (`ref`: `path/file.ts:12` or `…:12-20`).
-- **Findings:** `id`, `title`, `sheet`, `promise` (required for a `blocker`), `area`
-  (`product` | `offer` | `delivery`), `severity` (`blocker` | `friction`),
-  `after_intervention` (default `false`), `evidence`, optional `complaints[]` and, only with a
-  `baseline`, `origin`: `{ type: "new" | "existing", reason, evidence[] }` (`screenshot` or
-  `code`, of the live version and never the finding's own) or `{ type: "unknown" }`, the default.
-  Example: `"origin": { "type": "existing", "reason": "The live version prints the old price
-  too.", "evidence": [{ "type": "code", "ref": "src/print.ts:41" }] }`.
-- **Dismissed:** `title`, `type` (`environment_artifact` | `false_positive` |
-  `unconfirmed`), `reason`, optional `sheet` and `complaints[]`.
-- **Untested:** `text`, `reason`, optional `sheet`.
+- **Per sheet:** `delivery_conditions`, `fix` and `written_verdict` (one of the four verdicts)
+  are optional.
+- **Promises:** the fields depend on `state`, as described above. All but `untested` need
+  `evidence` and accept `note`; `verified` and `after_intervention` also accept `no_reader`. A
+  rescue is `{ "type": "rescue", "description": …, "blocked_by": "product" | "offer" }`.
+- **Evidence:** `screenshot` (`path`, optional `note`), `diff` (`from`, `to`, optional
+  `change`), `snapshot` (`tag`, optional `field`), `code` (`ref`: `path/file.ts:12` or
+  `…:12-20`). A `field` is a dotted path (`summary.tables`) or the path `diff` prints
+  (`wines[id=7].soldout`, `wines[0].price`); a `[key=value]` must match exactly one item.
+- **Findings:** `promise` is required for a `blocker`; `after_intervention` defaults to `false`;
+  `complaints` is optional. With a `baseline`, `origin` is `{ "type": "unknown" }` (the default)
+  or, for `new` and `existing`: `{ "type": "existing", "reason": "The live version prints the
+  old price too.", "evidence": [{ "type": "code", "ref": "src/print.ts:41" }] }`, with
+  `screenshot` or `code` evidence only.
+- **Dismissed:** `type` is `environment_artifact`, `false_positive` or `unconfirmed`; `sheet`
+  and `complaints` are optional. In **`untested`**, so is `sheet`.
 
-Evidence paths: screenshots live under the rehearsal folder's `screenshots/`; code is
-relative to `product.repo`, or prefixed with a `product.repos` name (neither can be the
-rehearsal folder). Never `..`. The `change` of a `diff` piece of evidence must be a path (or
-prefix) that really changes in that diff; otherwise `check` rejects it and tells you which
-paths do change. The diffs you cite are recomputed from their two snapshots (the earlier one
-before the later one), and the `diff-*.txt` written by `snapshot --diff` must exist because
-the report links to it. Each finding is one sentence in business language, not a technical
-dump.
+Screenshots live under the rehearsal folder's `screenshots/`. Code is relative to
+`product.repo`, or prefixed with a `product.repos` name; in an `origin`, to the checkouts of
+`baseline` instead. Never `..`. The `change` of a `diff` must be a path (or prefix) that really
+changes between its two snapshots, the earlier one first: `check` recomputes it and otherwise
+tells you which paths do change. The `diff-*.txt` written by `snapshot --diff` must exist: the
+report links to it. Each finding is one sentence in business language, not a technical dump.
 
 ## Variants
 
@@ -372,8 +369,7 @@ a promise that "another sheet already did" is `untested` with that reason.
 promises taken from the feature's **acceptance criteria** (happy path, mobile, a role without
 permission, a reload or double submit), a single act (empty `day_2`) and `S_0 → S_1`. Arm A
 reads **only the branch diff** and the code it touches. `bets.md` is optional. If the product
-is already live, declare the `baseline`: whether the change makes anything worse is what decides
-the merge. When you present the report, say it covers that feature, never "the product is ready".
+is already live, declare the `baseline`. When you present the report, say it covers that feature, never "the product is ready".
 
 **Full product** (several waves). Generate a map once with `paperfolk init --map`, review it
 with the owner and keep `map.yaml` at the project root. Split the product into domain waves
@@ -382,7 +378,7 @@ from the same map on each promise. Keep IDs stable. After each wave, run
 `paperfolk coverage --map map.yaml --runs onboarding,floor,stock` with the completed folders
 and propose the next wave from the critical gaps.
 
-After fixes, keep the baseline intact. Re-run changed domains in **new folders**:
+After fixes, keep the earlier rehearsal folders intact. Re-run changed domains in **new folders**:
 
 ```bash
 paperfolk compare --map map.yaml --before onboarding,floor,stock \

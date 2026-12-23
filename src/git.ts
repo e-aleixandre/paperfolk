@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { type RepoState, repoNotices } from "./core/integrity.js";
+import { baselineDoubt, type RepoState, repoNotices, revisionOf } from "./core/integrity.js";
 import type { Checkouts, Rehearsal, Side } from "./core/schemas.js";
 import { codeOf } from "./fsx.js";
 
@@ -24,7 +24,8 @@ function git(cwd: string, args: ReadonlyArray<string>): string {
   });
 }
 
-export function repoState(path: string): RepoState {
+/** An untracked file also stands for code that is not in the commit, so a baseline counts them. */
+export function repoState(path: string, untracked = false): RepoState {
   let top: string;
   try {
     top = git(path, ["rev-parse", "--show-toplevel"]).trim();
@@ -35,40 +36,56 @@ export function repoState(path: string): RepoState {
     const isTop = realpathSync(top) === realpathSync(path);
     if (!isTop && git(path, ["ls-files", "--", "."]).trim() === "") return { git: false };
     const head = git(path, ["rev-parse", "HEAD"]).trim();
-    const status = git(path, ["status", "--porcelain", "--untracked-files=no", "--", "."]);
+    const files = `--untracked-files=${untracked ? "normal" : "no"}`;
+    const status = git(path, ["status", "--porcelain", files, "--", "."]);
     return { git: true, head, dirty: status.split("\n").filter((line) => line !== "").length };
   } catch {
     return { git: false };
   }
 }
 
-type Checkout = {
+export type Checkout = {
+  /** As a notice names it: "product.repo (../app)" or "baseline.repos.web". */
   readonly name: string;
+  /** As the answer names it. */
+  readonly label: string;
+  /** As declared in rehearsal.yaml. */
   readonly path: string;
   readonly side: Side;
   readonly revision: string;
 };
 
-/** The declared checkouts, by the name code references use ("backend", or the repo path). */
+/** The declared checkouts. */
 export function reposOf({ product, baseline }: Rehearsal): Checkout[] {
   const of = (side: Side, { repo, repos, revision }: Checkouts & { revision: string }) => {
-    const one = repo === undefined ? [] : [{ name: `${side}.repo (${repo})`, path: repo }];
-    const many = Object.entries(repos ?? {}).map(([name, path]) => ({
-      name: `${side}.repos.${name}`,
-      path,
-    }));
-    return [...one, ...many].map((checkout) => ({ ...checkout, side, revision }));
+    const label = `the ${side} checkout`;
+    const one = { name: `${side}.repo (${repo})`, label, side, revision };
+    return [
+      ...(repo === undefined ? [] : [{ ...one, path: repo }]),
+      ...Object.entries(repos ?? {}).map(([name, path]) => ({
+        name: `${side}.repos.${name}`,
+        label: `${label} of ${name}`,
+        path,
+        side,
+        revision: side === "baseline" ? revisionOf(name, revision) : revision,
+      })),
+    ];
   };
   return [...of("product", product), ...(baseline === undefined ? [] : of("baseline", baseline))];
 }
 
-/** Notices about every declared checkout of the rehearsal in `dir`. */
-export function checkoutNotices(dir: string, rehearsal: Rehearsal): string[] {
-  // A missing checkout is reported by the code evidence that cites it.
-  return reposOf(rehearsal)
-    .map((checkout) => ({ ...checkout, path: resolve(dir, checkout.path) }))
-    .filter(({ path }) => existsSync(path))
-    .flatMap(({ name, path, revision, side }) =>
-      repoNotices(name, revision, repoState(path), side),
-    );
+/** What git says about every declared checkout of the rehearsal in `dir`. */
+export function inspectCheckouts(dir: string, rehearsal: Rehearsal) {
+  const notices: string[] = [];
+  const doubtful = new Map<string, string>();
+  for (const { name, label, path, side, revision } of reposOf(rehearsal)) {
+    const at = resolve(dir, path);
+    // A missing checkout is reported by the code evidence that cites it.
+    if (!existsSync(at)) continue;
+    const state = repoState(at, side === "baseline");
+    notices.push(...repoNotices(name, revision, state, side));
+    const doubt = side === "baseline" ? baselineDoubt(label, revision, state) : null;
+    if (doubt !== null) doubtful.set(path, doubt);
+  }
+  return { notices, doubtful };
 }

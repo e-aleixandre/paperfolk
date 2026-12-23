@@ -6,7 +6,7 @@ import { describeDrift, driftOf, hasDrift } from "../core/seal.js";
 import { UsageError, writeAtomic } from "../fsx.js";
 import { EXIT, type Io } from "../io.js";
 import { currentManifest, loadJson, loadRehearsal } from "../load.js";
-import { integrityNotices } from "./check.js";
+import { inspectIntegrity } from "./check.js";
 
 // paperfolk seal: fixes, before any customer opens a browser, what was sold
 // (sheets), what the rehearsal is (rehearsal.yaml), what the owner bet
@@ -76,7 +76,8 @@ export async function sealCommand(args: SealArgs, io: Io): Promise<number> {
   const { rehearsal } = loaded;
   const { sheets } = loaded;
   const files = await currentManifest(args.dir);
-  for (const notice of await integrityNotices(args.dir, rehearsal)) io.err(`notice: ${notice}`);
+  const { notices } = await inspectIntegrity(args.dir, rehearsal);
+  for (const notice of notices) io.err(`notice: ${notice}`);
   if (args.dryRun) return dryRun(args.dir, files, sheets.length, io);
   const previous = await previousSeal(args.dir, args.force, io);
   let history: Seal["history"] = [];
