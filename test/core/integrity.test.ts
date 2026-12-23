@@ -83,11 +83,11 @@ describe("baseline checkouts", () => {
   it("are known to be wrong at another commit or with changes, not when unverifiable", () => {
     const doubt = (revision: string, dirty = 0) =>
       baselineDoubt("the baseline checkout", revision, { git: true, head, dirty });
-    expect(doubt("main@3f2a9c1")).toBe(null);
+    expect(doubt("main@3f2a9c1")).toBe(undefined);
     expect(doubt(`main@${"1".repeat(40)}`)).toBe("the baseline checkout is not at main@1111111");
     expect(doubt("main@3f2a9c1", 1)).toBe("the baseline checkout has uncommitted changes");
-    expect(doubt("main")).toBe(null);
-    expect(baselineDoubt("x", "main@1234567", { git: false })).toBe(null);
+    expect(doubt("main")).toBe(undefined);
+    expect(baselineDoubt("x", "main@1234567", { git: false })).toBe(undefined);
   });
 
   it("take their own revision from the ones named by repository", () => {

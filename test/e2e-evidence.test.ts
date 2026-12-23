@@ -11,8 +11,6 @@ afterAll(cleanTemp);
 
 type Json = Record<string, unknown>;
 type Case = {
-  states?: [Json, Json];
-  root?: string;
   promise?: Json;
   findings?: Json[];
   baseline?: Json;
@@ -34,18 +32,12 @@ const from = (type: "new" | "existing", ...evidence: Json[]) => ({ type, reason:
 
 function rehearsal(c: Case): string {
   const dir = join(tempDir(), "rehearsal");
-  for (const sub of ["sheets", "diaries", "screenshots", "state"]) {
+  for (const sub of ["sheets", "diaries", "screenshots"]) {
     mkdirSync(join(dir, sub), { recursive: true });
   }
   const write = (file: string, value: unknown) =>
     writeFileSync(join(dir, file), typeof value === "string" ? value : JSON.stringify(value));
-  const [before, after] = c.states ?? [{}, {}];
-  write("state/S_0.json", before);
-  write("state/S_1.json", after);
-  write(
-    "reader.mjs",
-    'import { readFileSync } from "node:fs";\nprocess.stdout.write(readFileSync("state/" + process.argv[2] + ".json"));\n',
-  );
+  write("reader.mjs", 'process.stdout.write("{}");\n');
   const snapshot = {
     command: ["node", "reader.mjs"],
     read_only: true,
@@ -59,9 +51,7 @@ function rehearsal(c: Case): string {
     snapshot,
     ...(c.baseline && { baseline: c.baseline }),
   });
-  const promises = [
-    { id: "C1.a", text: "Sells", critical: true, mutates_state: c.root !== undefined },
-  ];
+  const promises = [{ id: "C1.a", text: "Sells", critical: true }];
   const roles = [{ role: "owner", device: "desktop" }];
   write("sheets/c1.yaml", {
     version: 1,
@@ -72,7 +62,6 @@ function rehearsal(c: Case): string {
     roles,
     promises,
     day_1: ["Sell"],
-    ...(c.root && { state_root: c.root }),
   });
   write("diaries/C1-day1.md", "## Complaints\n\nNone\n");
   for (const name of ["promise", "F1", "F2", "live"]) {
@@ -83,7 +72,7 @@ function rehearsal(c: Case): string {
   }
   const sheet = { id: "C1", summary: "s", promises: [c.promise ?? verified(shot("promise"))] };
   write("report.json", { version: 1, sheets: [sheet], findings: c.findings ?? [] });
-  for (const args of [["seal"], ["snapshot", "S_0"], ["snapshot", "S_1", "--diff", "S_0"]]) {
+  for (const args of [["seal"], ["snapshot", "S_0"]]) {
     const run = paperfolk(dir, ...args);
     expect(run.code, run.stderr).toBe(0);
   }
@@ -101,6 +90,9 @@ describe("a baseline checkout that is not the live version", () => {
   git("init", "-q");
   writeFileSync(join(live, "old.ts"), "1\n");
   writeFileSync(join(live, "empty.ts"), "");
+  writeFileSync(join(live, ".gitignore"), "dist/\n");
+  mkdirSync(join(live, "web"));
+  writeFileSync(join(live, "web/page.ts"), "1\n");
   git("add", ".");
   git("commit", "-qm", "live");
   const commit = git("rev-parse", "--short", "HEAD");
@@ -137,6 +129,37 @@ describe("a baseline checkout that is not the live version", () => {
     );
   });
 
+  it("does not count a file Git ignores, which the live commit never had", () => {
+    mkdirSync(join(live, "dist"), { recursive: true });
+    writeFileSync(join(live, "dist/app.js"), "1\n");
+    for (const type of ["new", "existing"] as const) {
+      const { run } = compared(`main@${commit}`, type, code("dist/app.js:1"));
+      expect(run.code, run.stderr).toBe(0);
+      expect(run.stdout).toContain(
+        "worse? We don't know.\n  origin not checked: F1\n  1 finding was not checked against the live version.\n  Code evidence does not count: dist/app.js is not committed in the baseline checkout.\n",
+      );
+    }
+    const both = compared(`main@${commit}`, "existing", code("dist/app.js:1"), code("old.ts:1"));
+    expect(both.run.stdout).toContain("worse? No,");
+  });
+
+  it("reads a baseline that is a folder of a checkout, or an export", () => {
+    const answer = (repo: string, ref: string) => {
+      const origin = from("existing", code(ref));
+      return check({
+        baseline: { revision: `main@${commit}`, repo },
+        findings: [finding("F1", origin)],
+      });
+    };
+    expect(answer(join(live, "web"), "page.ts:1").stdout).toContain("worse? No,");
+    const copy = tempDir();
+    mkdirSync(join(copy, "dist"));
+    writeFileSync(join(copy, "dist/app.js"), "1\n");
+    const run = answer(copy, "dist/app.js:1");
+    expect(run.stdout).toContain("worse? No,");
+    expect(run.stderr).toContain("not a git checkout");
+  });
+
   it("does not count code with uncommitted or untracked files around", () => {
     const { dir, run } = compared(`main@${commit}`, "existing", code("old.ts:1"));
     expect(run.stdout).toContain("worse? No,");
@@ -146,44 +169,6 @@ describe("a baseline checkout that is not the live version", () => {
     expect(worse["details"]).toContain(
       "Code evidence does not count: the baseline checkout has uncommitted changes.",
     );
-  });
-});
-
-describe("state of another customer", () => {
-  const list = (...items: Array<[string, number]>) => ({
-    accounts: items.map(([id, qty]) => ({ id, slug: id, qty })),
-  });
-  const field = (path: string) => verified({ type: "snapshot", tag: "S_1", field: path });
-  const diff = (change: string) => verified({ type: "diff", from: "S_0", to: "S_1", change });
-
-  it("proves nothing after a list is reordered, and the customer's own change does", () => {
-    const root = "accounts[id=harbor]";
-    const promise = field("accounts[1].qty");
-    const before = list(["harbor", 10], ["nomad", 11]);
-    const same = check({ root, promise, states: [before, list(["nomad", 11], ["harbor", 10])] });
-    expect(same.code).toBe(2);
-    expect(same.stderr).toContain("nothing proves the change");
-    const own = check({ root, promise, states: [before, list(["nomad", 11], ["harbor", 11])] });
-    expect(own.code, own.stderr).toBe(0);
-  });
-
-  it("is not reached through a key with a dot, and the customer's own such key counts", () => {
-    const shops = (qty: number): Json => ({ customers: { shop: { qty: 1 }, "shop.uk": { qty } } });
-    for (const change of ["customers.shop", "customers.shop.uk.qty"]) {
-      const run = check({
-        root: "customers.shop",
-        promise: diff(change),
-        states: [shops(1), shops(2)],
-      });
-      expect(run.code, change).toBe(2);
-      expect(run.stderr).toContain("the state_root of C1");
-    }
-    const rate = (value: number) => ({
-      accounts: [{ id: "a", slug: "harbor", "tax.rate": value }],
-    });
-    const promise = diff("accounts[id=a].tax.rate");
-    const own = check({ root: "accounts[slug=harbor]", promise, states: [rate(1), rate(2)] });
-    expect(own.code, own.stderr).toBe(0);
   });
 });
 
@@ -206,18 +191,29 @@ describe("what an origin and an explanation accept", () => {
   });
 
   it("asks for a blocker of the same kind as the failure", () => {
-    const answer = (area: string) => {
+    const judged = (area: string) => {
       const extra = { area, severity: "blocker", promise: "C1.a" };
       const findings = [finding("F1", from("existing", shot("live")), extra)];
       const promise = { ...verified(shot("promise")), state: "failed", blocked_by: "offer" };
-      const run = check({ baseline, promise, findings });
+      const dir = rehearsal({ baseline, promise, findings });
+      const run = paperfolk(dir, "check");
       expect(run.code, run.stderr).toBe(1);
-      return run.stdout;
+      expect(paperfolk(dir, "report").code).toBe(0);
+      const page = readFileSync(join(dir, "report.html"), "utf8");
+      const first = page.slice(page.indexOf('id="first"'), page.indexOf('id="customers"'));
+      return { answer: run.stdout, first };
     };
-    expect(answer("delivery")).toContain(
+    const other = judged("delivery");
+    expect(other.answer).toContain(
       "worse? We don't know.\n  No blocker finding explains what went wrong in C1.a.\n",
     );
-    expect(answer("offer")).toContain("worse? No,");
+    expect(other.first).toContain("<strong>Sells</strong>");
+    expect(other.first).toContain("Not checked");
+    expect(other.first).not.toContain("Problem F1");
+    const same = judged("offer");
+    expect(same.answer).toContain("worse? No,");
+    expect(same.first).toContain("<strong>Problem F1</strong>");
+    expect(same.first).toContain("Already live");
   });
 
   it("notices once a baseline that is the revision rehearsed", () => {
@@ -225,4 +221,14 @@ describe("what an origin and an explanation accept", () => {
     expect(run.code, run.stderr).toBe(0);
     expect(run.stderr.match(/baseline\.revision is the revision rehearsed/g)).toHaveLength(1);
   });
+});
+
+it("a sheet that declares state_root fails like any other unknown key", () => {
+  const dir = rehearsal({});
+  const file = join(dir, "sheets/c1.yaml");
+  const sheet = JSON.parse(readFileSync(file, "utf8")) as Json;
+  writeFileSync(file, JSON.stringify({ ...sheet, state_root: "accounts[id=harbor]" }));
+  const run = paperfolk(dir, "seal", "--dry-run");
+  expect(run.code).toBe(2);
+  expect(run.stderr).toMatch(/c1\.yaml.*state_root/);
 });

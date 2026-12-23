@@ -25,15 +25,14 @@ describe("kit and SKILL.md", () => {
   });
 
   it("shows optional fields that validate once uncommented", () => {
-    const uncomment = (rel: string, field: RegExp) =>
-      parse(read(rel).replace(field, (block) => block.replace(/^# /gm, "")));
-    const live = uncomment("templates/rehearsal.yaml", /^# baseline:\n(?:# {3}.*\n)+/m);
-    expect(RehearsalSchema.parse(live).baseline).toEqual({
+    const live = read("templates/rehearsal.yaml").replace(
+      /^# baseline:\n(?:# {3}.*\n)+/m,
+      (block) => block.replace(/^# /gm, ""),
+    );
+    expect(RehearsalSchema.parse(parse(live)).baseline).toEqual({
       revision: "main@9c1e2f7",
       repo: "../comanda-live",
     });
-    const rooted = uncomment("templates/sheets/sheet-1.yaml", /^# state_root: .*\n/m);
-    expect(SheetSchema.parse(rooted).state_root).toBe("accounts[id=harbor-tavern]");
   });
 
   it("documents a report.json that the judge accepts", () => {

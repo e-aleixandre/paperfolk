@@ -1,6 +1,7 @@
 import type { EvaluatedSheet } from "./check.js";
+import { blockerOf } from "./coherence.js";
 import type { Area, Report } from "./schemas.js";
-import { type Origin, originOf } from "./worse.js";
+import { explains, type Origin, originOf } from "./worse.js";
 
 // "What to fix first": the few things that decide the launch, worst first,
 // so whoever reads only the top of the report still knows what to do.
@@ -29,7 +30,8 @@ type Item = Omit<Priority, "sheets"> & { readonly sheet: string };
 function itemsOf(evaluated: EvaluatedSheet, findings: Report["findings"]): Item[] {
   const sheet = evaluated.sheet.id;
   const out: Item[] = [];
-  for (const { promise, record } of evaluated.outcomes) {
+  for (const outcome of evaluated.outcomes) {
+    const { promise, record } = outcome;
     if (!promise.critical) continue;
     const blocks =
       (record.state === "failed" && record.blocked_by !== "delivery") ||
@@ -39,15 +41,8 @@ function itemsOf(evaluated: EvaluatedSheet, findings: Report["findings"]): Item[
       (record.state === "failed" && record.blocked_by === "delivery");
     if (!blocks && !noBasis) continue;
     const level: Level = blocks ? "do_not_ship" : "insufficient_evidence";
-    const found = findings.filter(
-      (f) => f.sheet === sheet && f.promise === promise.id && f.severity === "blocker",
-    );
-    const area =
-      record.state === "failed"
-        ? record.blocked_by
-        : record.state === "after_intervention" && record.intervention.type === "rescue"
-          ? record.intervention.blocked_by
-          : null;
+    const found = findings.filter((f) => explains(f, sheet, outcome));
+    const area = blockerOf(record);
     const base = { level, sheet, promise: promise.id };
     if (found.length === 0) {
       const title = record.state === "untested" ? `Not tested: ${promise.text}` : promise.text;

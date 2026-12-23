@@ -5,24 +5,25 @@ import {
   checkComplaints,
   type DiaryFile,
 } from "./complaints.js";
-import { type LocatedChange, locateChanges, underPath } from "./diff.js";
+import { type Change, diffSnapshots, underPath } from "./diff.js";
 import { codeProblem, imageProblem } from "./evidence.js";
 import { type Parsed, type Problem, parseWith } from "./issues.js";
-import { originProblems, settleOrigins } from "./origin.js";
+import { type Doubt, originProblems, settleOrigins } from "./origin.js";
 import {
   type Evidence,
   type Manifest,
+  type PromiseRecord,
   type Rehearsal,
   type Report,
   ReportSchema,
   type Seal,
   SealSchema,
   type Sheet,
+  type SheetPromise,
   type SheetReport,
 } from "./schemas.js";
 import { describeDrift, driftOf } from "./seal.js";
 import { lookupPath } from "./snapshot-path.js";
-import { changedInRoot, changeRootProblem, fieldRootProblem, isRooted } from "./state-root.js";
 import { type ComputedVerdict, computeVerdict, exitFor, type Outcome } from "./verdict.js";
 import { computeWorse, type Worse } from "./worse.js";
 
@@ -67,8 +68,8 @@ export type CheckInput = {
   readonly diaries: ReadonlyArray<DiaryFile>;
   /** Integrity notices found by the shell (checkout state, unfilled bets). */
   readonly notices?: ReadonlyArray<string>;
-  /** Baseline checkouts, as declared, known not to hold the live code, and why. */
-  readonly doubtful?: ReadonlyMap<string, string>;
+  /** Why a file of a baseline checkout, as declared, is known not to be the live code. */
+  readonly doubt?: Doubt;
 };
 
 export type EvaluatedSheet = {
@@ -119,15 +120,15 @@ const add = (ctx: Ctx, where: string, message: string): void => {
 const snapshotOf = (ctx: Ctx, tag: string): SnapshotInfo | undefined =>
   ctx.input.probe.snapshots.find((s) => s.tag === tag);
 
-const changesOf = (before: SnapshotInfo, after: SnapshotInfo, ctx: Ctx): LocatedChange[] => {
+const changesOf = (before: SnapshotInfo, after: SnapshotInfo, ctx: Ctx): Change[] => {
   const { ignore_fields, label_field } = ctx.input.rehearsal.snapshot;
-  return locateChanges(before.data, after.data, ignore_fields, label_field);
+  return diffSnapshots(before.data, after.data, ignore_fields, label_field);
 };
 
 // The exact path, or a prefix of it; the readable path of the .txt
 // ("wines[id=7] (Napa Cabernet).soldout") only as a whole, since its label is data.
-const changesAt = (changes: ReadonlyArray<LocatedChange>, change: string): boolean =>
-  changes.some(({ change: c }) => underPath(c.path, change) || c.readable === change);
+const changesAt = (changes: ReadonlyArray<Change>, change: string): boolean =>
+  changes.some((c) => underPath(c.path, change) || c.readable === change);
 
 // The changes are recomputed from the two snapshots, never read from the
 // diff file, so a hand-written diff proves nothing.
@@ -136,7 +137,6 @@ function diffProblem(
   to: string,
   change: string | undefined,
   ctx: Ctx,
-  sheet: Sheet | undefined,
 ): string | null {
   const before = snapshotOf(ctx, from);
   const after = snapshotOf(ctx, to);
@@ -153,11 +153,8 @@ function diffProblem(
     return `missing snapshots/diff-${from}-${to}.txt: from the rehearsal folder, run npx paperfolk snapshot ${to} --diff ${from}`;
   }
   const changes = changesOf(before, after, ctx);
-  const paths = changes.map((c) => c.change.path);
-  if (change === undefined || changesAt(changes, change)) {
-    const data = { before: before.data, after: after.data };
-    return isRooted(sheet) ? changeRootProblem(changes, change, data, sheet) : null;
-  }
+  const paths = changes.map((c) => c.path);
+  if (change === undefined || changesAt(changes, change)) return null;
   if (paths.length === 0) {
     return `the diff ${from} → ${to} is empty: it proves no change in "${change}"`;
   }
@@ -174,7 +171,7 @@ function fieldProblem(found: SnapshotInfo, field: string | undefined, tag: strin
 }
 
 /** Why a piece of evidence cannot be verified on disk, or null when it can. */
-function evidenceProblem(evidence: Evidence, ctx: Ctx, sheet: Sheet | undefined): string | null {
+function evidenceProblem(evidence: Evidence, ctx: Ctx): string | null {
   switch (evidence.type) {
     case "screenshot":
       return imageProblem(evidence.path, ctx.input.probe);
@@ -187,24 +184,16 @@ function evidenceProblem(evidence: Evidence, ctx: Ctx, sheet: Sheet | undefined)
       if (found === undefined) {
         return `missing snapshots/${evidence.tag}.json: from the rehearsal folder, run npx paperfolk snapshot ${evidence.tag}`;
       }
-      return (
-        fieldProblem(found, evidence.field, evidence.tag) ??
-        (isRooted(sheet) ? fieldRootProblem(found.data, evidence.field, sheet) : null)
-      );
+      return fieldProblem(found, evidence.field, evidence.tag);
     }
     case "diff":
-      return diffProblem(evidence.from, evidence.to, evidence.change, ctx, sheet);
+      return diffProblem(evidence.from, evidence.to, evidence.change, ctx);
   }
 }
 
-function checkEvidence(
-  list: ReadonlyArray<Evidence>,
-  where: string,
-  ctx: Ctx,
-  sheet: Sheet | undefined,
-): void {
+function checkEvidence(list: ReadonlyArray<Evidence>, where: string, ctx: Ctx): void {
   list.forEach((evidence, index) => {
-    const problem = evidenceProblem(evidence, ctx, sheet);
+    const problem = evidenceProblem(evidence, ctx);
     if (problem !== null) add(ctx, `${where}.evidence[${index}]`, problem);
   });
 }
@@ -213,18 +202,12 @@ function checkEvidence(
 // whose `change` really changes, or a snapshot `field` whose value differs
 // from the first snapshot. With several customers a diff is rarely empty, so
 // "something changed" proves nothing about this one.
-function provesStateChange(e: Evidence, sheet: Sheet, ctx: Ctx): boolean {
+function provesStateChange(e: Evidence, ctx: Ctx): boolean {
   if (e.type === "snapshot") {
     const snaps = [...ctx.input.probe.snapshots];
     const first = snaps.sort((x, y) => Date.parse(x.taken_at) - Date.parse(y.taken_at))[0];
     const at = snapshotOf(ctx, e.tag);
     if (e.field === undefined || first === undefined || at === undefined) return false;
-    if (isRooted(sheet)) {
-      const { ignore_fields } = ctx.input.rehearsal.snapshot;
-      return (
-        first.tag !== e.tag && changedInRoot(first.data, at.data, e.field, sheet, ignore_fields)
-      );
-    }
     const now = fieldValue(at.data, e.field);
     return first.tag !== e.tag && now !== null && now !== fieldValue(first.data, e.field);
   }
@@ -238,13 +221,13 @@ function provesStateChange(e: Evidence, sheet: Sheet, ctx: Ctx): boolean {
 // A promise that writes state is not verified by what the screen showed: a
 // "Saved" toast over a failed write looks the same in a screenshot. This
 // holds for a plain verification and for one that needed a delivery setup.
-function checkMutation({ promise, record }: Outcome, sheet: Sheet, at: string, ctx: Ctx): void {
+function checkMutation(promise: SheetPromise, record: PromiseRecord, at: string, ctx: Ctx): void {
   if (promise.mutates_state !== true) return;
   const holds =
     record.state === "verified" ||
     (record.state === "after_intervention" && record.intervention.type === "delivery_setup");
   if (!holds) return;
-  if (record.evidence.some((e) => provesStateChange(e, sheet, ctx))) return;
+  if (record.evidence.some((e) => provesStateChange(e, ctx))) return;
   if (record.no_reader === undefined) {
     add(
       ctx,
@@ -276,8 +259,8 @@ function evaluateSheet(sheetFile: SheetFile, sr: SheetReport, ctx: Ctx): Evaluat
     } else if (outcomes.some((o) => o.promise.id === record.id)) {
       add(ctx, at, "duplicate promise");
     } else {
-      if (record.state !== "untested") checkEvidence(record.evidence, at, ctx, sheet);
-      checkMutation({ promise, record }, sheet, at, ctx);
+      if (record.state !== "untested") checkEvidence(record.evidence, at, ctx);
+      checkMutation(promise, record, at, ctx);
       outcomes.push({ promise, record });
     }
   }
@@ -343,7 +326,7 @@ function checkFindings(report: Report, ctx: Ctx): void {
     ) {
       add(ctx, where, `sheet ${sheet.id} does not declare promise ${promise}`);
     }
-    checkEvidence(finding.evidence, where, ctx, sheet);
+    checkEvidence(finding.evidence, where, ctx);
   }
   const refs = [
     ...report.dismissed.map((d, i) => ({ sheet: d.sheet, where: `report.json → dismissed[${i}]` })),
@@ -394,7 +377,7 @@ export function checkReport(input: CheckInput): CheckResult {
   const { baseline } = input.rehearsal;
   ctx.problems.push(...originProblems(parsed.value, baseline, input.probe));
   const compared =
-    baseline && settleOrigins(parsed.value.findings, baseline, input.doubtful ?? new Map());
+    baseline && settleOrigins(parsed.value.findings, baseline, input.doubt ?? (() => undefined));
   const complaints =
     seal?.complaints_required === true
       ? checkComplaints(input.diaries, sheets, parsed.value)

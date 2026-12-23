@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { pathError } from "./snapshot-path.js";
 
 // Contracts of every file Paperfolk reads. They are strict on purpose: an
 // unknown key is far more often a typo in a promise or an evidence than a
@@ -106,11 +105,6 @@ export const SheetSchema = z
     customer: Text,
     profile: Text,
     starting_point: Text,
-    // Where this customer's data lives in the snapshots: accounts[id=harbor-tavern].
-    state_root: Text.superRefine((path, ctx) => {
-      const message = pathError(path);
-      if (message !== null) ctx.addIssue({ code: "custom", message });
-    }).optional(),
     roles: z
       .array(
         z.strictObject({

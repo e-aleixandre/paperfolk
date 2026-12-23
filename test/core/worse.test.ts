@@ -232,7 +232,8 @@ it("leaves an origin unchecked only when nothing but doubtful code backs it", ()
     ...finding("F1"),
     origin: { type: "existing", reason: "compared", evidence },
   });
-  const old = new Map([["../w", "the baseline checkout of web is old"]]);
+  const old = (repo: string) =>
+    repo === "../w" ? "the baseline checkout of web is old" : undefined;
   const doubted = settleOrigins([from(web, web)], baseline, old);
   const reason = "Backed only by code, and the baseline checkout of web is old.";
   expect(doubted.findings[0]?.origin).toEqual({ type: "unknown", reason });

@@ -41,6 +41,13 @@ function promisesWhere(
   );
 }
 
+/** Whether a finding is what stopped this promise: a blocker of the same kind. */
+export const explains = (f: Finding, sheet: string, { promise, record }: Outcome): boolean =>
+  f.severity === "blocker" &&
+  f.sheet === sheet &&
+  f.promise === promise.id &&
+  f.area === blockerOf(record);
+
 const wentWrong = ({ record }: Outcome): boolean =>
   record.state === "failed" ||
   (record.state === "after_intervention" && record.intervention.type === "rescue");
@@ -93,15 +100,7 @@ export function computeWorse(
     unchecked: ids(of("unknown")),
     unexplained: promisesWhere(
       sheets,
-      (outcome, sheet) =>
-        wentWrong(outcome) &&
-        !findings.some(
-          (f) =>
-            f.severity === "blocker" &&
-            f.sheet === sheet &&
-            f.promise === outcome.promise.id &&
-            f.area === blockerOf(outcome.record),
-        ),
+      (outcome, sheet) => wentWrong(outcome) && !findings.some((f) => explains(f, sheet, outcome)),
     ),
     untested_critical: promisesWhere(
       sheets,
@@ -109,7 +108,7 @@ export function computeWorse(
     ),
   };
   const gaps = gapsIn(rest);
-  if (doubts.length > 0) gaps.splice(1, 0, `Code evidence does not count: ${doubts.join("; ")}.`);
+  if (doubts.length > 0) gaps.splice(1, 0, `Code evidence does not count: ${named(doubts)}.`);
   if (added.length > 0) {
     const headline = yes(added.length, rest.new_blockers.length);
     // "Fix first" shows blockers; new frictions alone sit inside a folded list.

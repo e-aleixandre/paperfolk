@@ -39,15 +39,19 @@ const isAt = (commits: ReadonlyArray<string>, head: string): boolean =>
   commits.some((sha) => head.toLowerCase().startsWith(sha));
 
 /**
- * Why a baseline checkout is known not to hold the live code, or null. One that
+ * Why a baseline checkout is known not to hold the live code, or undefined. One that
  * cannot be verified (an export, a revision with no commit) only gets a notice.
  */
-export function baselineDoubt(name: string, revision: string, state: RepoState): string | null {
-  if (!state.git) return null;
+export function baselineDoubt(
+  name: string,
+  revision: string,
+  state: RepoState,
+): string | undefined {
+  if (!state.git) return undefined;
   const commits = commitsIn(revision);
   if (commits.length > 0 && !isAt(commits, state.head))
     return `${name} is not at ${shortHashes(revision)}`;
-  return state.dirty > 0 ? `${name} has uncommitted changes` : null;
+  return state.dirty > 0 ? `${name} has uncommitted changes` : undefined;
 }
 
 /** "backend@ab12cd3 web@ef45678" → what it says of one repository, or all of it. */

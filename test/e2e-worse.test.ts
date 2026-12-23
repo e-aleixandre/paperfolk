@@ -234,37 +234,4 @@ describe("check · honesty", () => {
     edit(dir, ({ dismissed }) => delete dismissed.at(-1)?.["sheet"]);
     expect(paperfolk(dir, "check").stderr).not.toContain("another customer's sheet");
   });
-
-  it("rejects another customer's change as proof once the sheet declares its state_root", () => {
-    const wrong = "accounts[id=nomad-bistro].team";
-    const cheat = (dir: string) =>
-      editJson(join(dir, "report.json"), (report) => {
-        const sheets = report["sheets"] as Array<{ promises: Array<{ evidence: Item[] }> }>;
-        const diff = sheets[0]?.promises[0]?.evidence[0];
-        if (diff !== undefined) diff["change"] = wrong;
-      });
-    const loose = rehearsed();
-    cheat(loose);
-    expect(paperfolk(loose, "check").code).toBe(3);
-    const rooted = rehearsed((dir) =>
-      append(dir, "sheets/sheet-1.yaml", "state_root: accounts[id=lookout-tavern]\n"),
-    );
-    expect(paperfolk(rooted, "check").code).toBe(3);
-    cheat(rooted);
-    const check = paperfolk(rooted, "check");
-    expect(check.code).toBe(2);
-    expect(check.stderr).toContain(
-      `sheets[C1].promises[C1.menu].evidence[0]: "${wrong}" is not inside accounts[id=lookout-tavern], the state_root of C1`,
-    );
-  });
-
-  it("refuses a state_root before sealing when the reader has no paths", () => {
-    const dir = fixture("menudeck");
-    append(dir, "sheets/sheet-1.yaml", "state_root: accounts[id=lookout-tavern]\n");
-    const yaml = join(dir, "rehearsal.yaml");
-    writeFileSync(yaml, readFileSync(yaml, "utf8").replace("format: json", "format: text"));
-    const dry = paperfolk(dir, "seal", "--dry-run");
-    expect(dry.code).toBe(2);
-    expect(dry.stderr).toContain("sheets/sheet-1.yaml → state_root: needs snapshot.format json");
-  });
 });

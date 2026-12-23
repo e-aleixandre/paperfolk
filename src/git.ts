@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { baselineDoubt, type RepoState, repoNotices, revisionOf } from "./core/integrity.js";
+import type { Doubt } from "./core/origin.js";
 import type { Checkouts, Rehearsal, Side } from "./core/schemas.js";
 import { codeOf } from "./fsx.js";
 
@@ -74,18 +75,34 @@ export function reposOf({ product, baseline }: Rehearsal): Checkout[] {
   return [...of("product", product), ...(baseline === undefined ? [] : of("baseline", baseline))];
 }
 
+/** Whether the checked-out commit holds a file: one Git ignores looks clean and is not in it. */
+function isCommitted(repo: string, file: string): boolean {
+  try {
+    git(repo, ["cat-file", "-e", `HEAD:./${file}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What git says about every declared checkout of the rehearsal in `dir`. */
 export function inspectCheckouts(dir: string, rehearsal: Rehearsal) {
   const notices: string[] = [];
-  const doubtful = new Map<string, string>();
+  const live = new Map<string, Doubt>();
   for (const { name, label, path, side, revision } of reposOf(rehearsal)) {
     const at = resolve(dir, path);
     // A missing checkout is reported by the code evidence that cites it.
     if (!existsSync(at)) continue;
     const state = repoState(at, side === "baseline");
     notices.push(...repoNotices(name, revision, state, side));
-    const doubt = side === "baseline" ? baselineDoubt(label, revision, state) : null;
-    if (doubt !== null) doubtful.set(path, doubt);
+    if (side === "product" || !state.git) continue;
+    const doubt = baselineDoubt(label, revision, state);
+    live.set(
+      path,
+      (_, file) =>
+        doubt ?? (isCommitted(at, file) ? undefined : `${file} is not committed in ${label}`),
+    );
   }
-  return { notices, doubtful };
+  const doubt: Doubt = (repo, file) => live.get(repo)?.(repo, file);
+  return { notices, doubt };
 }

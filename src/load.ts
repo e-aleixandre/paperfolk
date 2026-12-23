@@ -97,15 +97,6 @@ export async function loadRehearsal(root: string): Promise<LoadedRehearsal> {
   const rehearsal = await loadRehearsalFile(root);
   const sheets = await loadSheetFiles(root);
   const problems = [...rehearsal.problems, ...sheets.problems];
-  if (rehearsal.value?.snapshot.format === "text") {
-    for (const { file, sheet } of sheets.value ?? []) {
-      if (sheet.state_root === undefined) continue;
-      problems.push({
-        where: `${file} → state_root`,
-        message: "needs snapshot.format json in rehearsal.yaml: a text snapshot has no paths",
-      });
-    }
-  }
   if (rehearsal.value === null || sheets.value === null || problems.length > 0) {
     throw new UsageError(problems.map(formatProblem));
   }

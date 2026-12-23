@@ -18,16 +18,6 @@ export type Change =
   | (Base & { readonly type: "removed"; readonly before: unknown })
   | (Base & { readonly type: "changed"; readonly before: unknown; readonly after: unknown });
 
-/** One level of a path, as printed up to there and as the key or position it has in each snapshot. */
-export type Step = {
-  readonly path: string;
-  readonly before: string | undefined;
-  readonly after: string | undefined;
-};
-
-/** A change with where it sits in the data. Its printed path cannot tell a "." in a key from a level. */
-export type LocatedChange = { readonly change: Change; readonly trail: ReadonlyArray<Step> };
-
 type PlainRecord = Readonly<Record<string, unknown>>;
 
 const isRecord = (value: unknown): value is PlainRecord =>
@@ -78,22 +68,12 @@ function sortIds(ids: Iterable<string>): string[] {
 type Walk = {
   readonly ignore: ReadonlySet<string>;
   readonly label: string | undefined;
-  readonly out: LocatedChange[];
+  readonly out: Change[];
 };
 
 // Where a value sits: the exact path, the readable one and whether the item
 // at that path is itself labelled.
-type At = {
-  readonly path: string;
-  readonly readable: string;
-  readonly labeled?: true;
-  readonly trail: ReadonlyArray<Step>;
-};
-
-// `before` and `after` are undefined where the snapshot does not hold the value.
-const step = (parent: At, path: string, before?: string, after?: string): Pick<At, "trail"> => ({
-  trail: [...parent.trail, { path, before, after }],
-});
+type At = { readonly path: string; readonly readable: string; readonly labeled?: true };
 
 function located(at: At): Base {
   const base =
@@ -119,13 +99,12 @@ function diffEntries(
 ): void {
   for (const key of keys) {
     const path = at(key);
-    const { trail } = path;
     if (!before.has(key)) {
       const added = canonical(after.get(key), walk.ignore);
-      walk.out.push({ trail, change: { type: "added", ...located(path), after: added } });
+      walk.out.push({ type: "added", ...located(path), after: added });
     } else if (!after.has(key)) {
       const removed = canonical(before.get(key), walk.ignore);
-      walk.out.push({ trail, change: { type: "removed", ...located(path), before: removed } });
+      walk.out.push({ type: "removed", ...located(path), before: removed });
     } else {
       visit(path, before.get(key), after.get(key), walk);
     }
@@ -142,17 +121,12 @@ function visitArrays(
   const ib = byId(after);
   if (ia !== null && ib !== null) {
     const ids = sortIds([...ia.keys(), ...ib.keys()]);
-    const positions = (items: ReadonlyMap<string, unknown>) =>
-      new Map([...items.keys()].map((id, index) => [id, String(index)]));
-    const pa = positions(ia);
-    const pb = positions(ib);
     const at = (id: string): At => {
       const label = labelOf(ib.get(id) ?? ia.get(id), walk.label);
       const exact = `${path.path}[id=${id}]`;
       const readable = `${path.readable}[id=${id}]`;
-      const place = step(path, exact, pa.get(id), pb.get(id));
-      if (label === null) return { path: exact, readable, ...place };
-      return { path: exact, readable: `${readable} (${label})`, labeled: true, ...place };
+      if (label === null) return { path: exact, readable };
+      return { path: exact, readable: `${readable} (${label})`, labeled: true };
     };
     diffEntries(at, ids, ia, ib, walk);
     return;
@@ -161,19 +135,10 @@ function visitArrays(
   const indexes = Array.from({ length }, (_, index) => String(index));
   const asMap = (items: ReadonlyArray<unknown>) =>
     new Map(items.map((item, index) => [String(index), item]));
-  const at = (index: string): At => {
-    const exact = `${path.path}[${index}]`;
-    return {
-      path: exact,
-      readable: `${path.readable}[${index}]`,
-      ...step(
-        path,
-        exact,
-        Number(index) < before.length ? index : undefined,
-        Number(index) < after.length ? index : undefined,
-      ),
-    };
-  };
+  const at = (index: string): At => ({
+    path: `${path.path}[${index}]`,
+    readable: `${path.readable}[${index}]`,
+  });
   diffEntries(at, indexes, asMap(before), asMap(after), walk);
 }
 
@@ -183,19 +148,10 @@ function visit(path: At, before: unknown, after: unknown, walk: Walk): void {
       .filter((key) => !walk.ignore.has(key))
       .sort(compareText);
     const toMap = (record: PlainRecord) => new Map(Object.entries(record));
-    const at = (key: string): At => {
-      const exact = join(path.path, key);
-      return {
-        path: exact,
-        readable: join(path.readable, key),
-        ...step(
-          path,
-          exact,
-          Object.hasOwn(before, key) ? key : undefined,
-          Object.hasOwn(after, key) ? key : undefined,
-        ),
-      };
-    };
+    const at = (key: string): At => ({
+      path: join(path.path, key),
+      readable: join(path.readable, key),
+    });
     diffEntries(at, keys, toMap(before), toMap(after), walk);
     return;
   }
@@ -206,23 +162,19 @@ function visit(path: At, before: unknown, after: unknown, walk: Walk): void {
   const a = canonical(before, walk.ignore);
   const b = canonical(after, walk.ignore);
   if (JSON.stringify(a) !== JSON.stringify(b)) {
-    const { trail } = path;
-    const root = trail.length === 0 ? { path: "(root)", readable: "(root)", trail } : path;
-    walk.out.push({ trail, change: { type: "changed", ...located(root), before: a, after: b } });
+    const root = path.path === "" ? { path: "(root)", readable: "(root)" } : path;
+    walk.out.push({ type: "changed", ...located(root), before: a, after: b });
   }
 }
 
-export function locateChanges(
+export function diffJson(
   before: unknown,
   after: unknown,
   ignore: ReadonlyArray<string>,
   label?: string,
-): LocatedChange[] {
-  if (typeof before === "string" && typeof after === "string") {
-    return diffLines(before, after).map((change) => ({ change, trail: [] }));
-  }
+): Change[] {
   const walk: Walk = { ignore: new Set(ignore), label, out: [] };
-  visit({ path: "", readable: "", trail: [] }, before, after, walk);
+  visit({ path: "", readable: "" }, before, after, walk);
   return walk.out;
 }
 
@@ -258,7 +210,8 @@ export function diffSnapshots(
   ignore: ReadonlyArray<string>,
   label?: string,
 ): Change[] {
-  return locateChanges(before, after, ignore, label).map(({ change }) => change);
+  if (typeof before === "string" && typeof after === "string") return diffLines(before, after);
+  return diffJson(before, after, ignore, label);
 }
 
 const show = (value: unknown): string => JSON.stringify(value) ?? "undefined";

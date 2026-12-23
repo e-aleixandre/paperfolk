@@ -60,11 +60,7 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
    one observable outcome per promise, and avoid absolutes ("never", "whatever they do")
    unless that is literally what was sold. Set
    `mutates_state: true` on every promise that writes data (sign-up, sold out, deletion…):
-   `check` won't accept screenshots alone as proof for it. If the state reader returns several
-   customers, give each sheet its `state_root`, by something you fix before sealing, such as the
-   account slug (`accounts[id=harbor-tavern]` with the example reader), not an id the product
-   will generate: `check` then rejects a diff or snapshot from outside it. Across the sheets,
-   include:
+   `check` won't accept screenshots alone as proof for it. Across the sheets, include:
    - at least one empty account: it's the sheet that pays off most. If there isn't one, don't
      fake it: declare it under `untested` in the report;
    - at least one data set the team has not used while building: the usual one hides gaps;
@@ -78,7 +74,8 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
    reader (`label_field: name` for readable diffs) and the teardown. If you are rehearsing
    **a change to something already live**, add `baseline`: its `revision` (what customers use
    today; ask, don't assume the main branch) and a clean checkout of it in `repo` or `repos`
-   (code from one at another commit, or with uncommitted or untracked files, does not count).
+   (code from one at another commit, with uncommitted or untracked files, or that Git ignores,
+   does not count). With several repositories, name each commit: `backend@ab12cd3 web@ef45678`.
    Validate with `paperfolk seal --dry-run` before moving on: it writes nothing.
 4. Ask the owner for their **bets** in `bets.md`: what they think will break, what will work
    and what can't be tested. Bets are optional: if the owner doesn't provide them before the
@@ -164,29 +161,31 @@ otherwise leave the rehearsal unfinished.
 1. **Triage.** Every customer complaint is a _candidate_. It's confirmed only by the browser
    **and** either state (snapshot/diff) **or** code. **Check the diary against its own
    screenshots** before believing it: if they disagree, the screenshot wins; if there's no
-   screenshot of the step, it's an unconfirmed candidate. Actively look for the innocent explanation: an environment artifact (worker not started, data inserted
-   via SQL, shared cookie, outside service hours) or a false positive (two adjacent tables
-   aren't overlapping tables). Anything unconfirmed goes under `dismissed`, never up top.
-   Every confirmed finding has a `severity`: `blocker` (it prevents the promise named in
-   `promise`, which must then be `failed` or `after_intervention` with the same blocker as
-   the finding's `area`) or `friction` (it's hard, but the promise is kept). A customer with
-   `area: delivery` findings can't come out as a plain `ship`: write the guidance or setup
-   under `delivery_conditions`. `promise` is optional on a `friction` finding that doesn't
-   touch any promise sold. Cite every listed complaint as `<diary>#<number>` (`C1-day2#3`) in
-   the `complaints` of a finding or a dismissed item (if it is true but intended, or never
-   promised, use `false_positive` and explain it in `reason`). `check` rejects the report while
-   one is cited nowhere, but it can't tell whether the triage is right or the list complete:
-   read the whole diary and triage the problems it tells too, listed or not. Before leaving a
-   promise `verified` when a finding names it, read both again. With `state_root`, a finding
-   about data leaking between customers goes under the affected customer, or is proven by a
-   screenshot or code.
+   screenshot of the step, it's an unconfirmed candidate. Actively look for the innocent
+   explanation: an environment artifact (worker not started, data inserted via SQL, shared
+   cookie, outside service hours) or a false positive (two adjacent tables aren't overlapping
+   tables). Anything unconfirmed goes under `dismissed`, never up top. Every confirmed finding
+   has a `severity`: `blocker` (it prevents the promise named in `promise`, which must then be
+   `failed` or `after_intervention` with the same blocker as the finding's `area`) or
+   `friction` (it's hard, but the promise is kept). A customer with `area: delivery` findings
+   can't come out as a plain `ship`: write the guidance or setup under `delivery_conditions`.
+   `promise` is optional on a `friction` finding that doesn't touch any promise sold. Cite
+   every listed complaint as `<diary>#<number>` (`C1-day2#3`) in the `complaints` of a finding
+   or a dismissed item (if it is true but intended, or never promised, use `false_positive` and
+   explain it in `reason`). `check` rejects the report while one is cited nowhere, but it can't
+   tell whether the triage is right or the list complete: read the whole diary and triage the
+   problems it tells too, listed or not. Before leaving a promise `verified` when a finding
+   names it, read both again. When the state reader returns several customers, check that each
+   cited change belongs to that sheet's customer: `check` does not.
    **With a `baseline`, find the `origin` of every finding**, frictions included: repeat the
    failing step on the live revision, in a disposable environment with its own database (never
-   production, nor the rehearsal's), or read that revision's code. It is `existing` if the live version does the same, `new` if it
-   doesn't (also when that part is not there yet). Give a one-sentence `reason` and `evidence`
-   from the live version: a screenshot of it, saved in `screenshots/live/` and cited nowhere
-   else, or a `file:line` in the baseline checkout. To show that a screen did not exist, cite
-   where it would be, such as the baseline's list of routes. If you couldn't check, leave it out: "We don't know" is a valid answer, a guess is not.
+   production, nor the rehearsal's), or read that revision's code. It is `existing` if the live
+   version does the same, `new` if it doesn't (also when that part is not there yet). Give a
+   one-sentence `reason` and `evidence` from the live version: a screenshot of it, saved in
+   `screenshots/live/` and cited nowhere else, or a `file:line` in the baseline checkout. To
+   show that a screen did not exist, cite where it would be, such as the baseline's list of
+   routes. If you couldn't check, leave it out: "We don't know" is a valid answer, a guess is
+   not.
 2. **The state of every promise** on every sheet:
    - `verified`: the customer got it done and the evidence backs it up. When the evidence
      doesn't cover the whole promise, write what it doesn't cover in `note` — `report.html`
@@ -369,7 +368,8 @@ a promise that "another sheet already did" is `untested` with that reason.
 promises taken from the feature's **acceptance criteria** (happy path, mobile, a role without
 permission, a reload or double submit), a single act (empty `day_2`) and `S_0 → S_1`. Arm A
 reads **only the branch diff** and the code it touches. `bets.md` is optional. If the product
-is already live, declare the `baseline`. When you present the report, say it covers that feature, never "the product is ready".
+is already live, declare the `baseline`. When you present the report, say it covers that
+feature, never "the product is ready".
 
 **Full product** (several waves). Generate a map once with `paperfolk init --map`, review it
 with the owner and keep `map.yaml` at the project root. Split the product into domain waves

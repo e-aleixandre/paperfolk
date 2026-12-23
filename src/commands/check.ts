@@ -72,13 +72,13 @@ function makeProbe(
 /** Shared by seal and check: unfilled bets and doubtful checkouts. */
 export async function inspectIntegrity(dir: string, rehearsal: Rehearsal) {
   const bets = await readInside(dir, "bets.md");
-  const { notices, doubtful } = inspectCheckouts(dir, rehearsal);
+  const { notices, doubt } = inspectCheckouts(dir, rehearsal);
   const { product, baseline } = rehearsal;
   const own = [
     betsNotice(bets === null ? null : bets.toString("utf8")),
     sameRevisionNotice(product.revision, baseline?.revision),
   ];
-  return { notices: [...own.filter((notice) => notice !== null), ...notices], doubtful };
+  return { notices: [...own.filter((notice) => notice !== null), ...notices], doubt };
 }
 
 // Every file under `folder`, subfolders included. A symlink is listed as a

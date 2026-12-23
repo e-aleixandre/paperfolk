@@ -45,16 +45,20 @@ export function originProblems(
   });
 }
 
+/** Why a file of a declared checkout is known not to be the live code, or undefined. */
+export type Doubt = (repo: string, file: string) => string | undefined;
+
 export type Settled = { readonly findings: Finding[]; readonly doubts: ReadonlyArray<string> };
 
 /**
  * The findings as they can be compared: an origin backed only by code from a
- * checkout known not to be the live version was not checked, whatever it says.
+ * checkout known not to be the live version, or that Git does not have in its
+ * commit, was not checked, whatever it says.
  */
 export function settleOrigins(
   findings: ReadonlyArray<Finding>,
   baseline: Baseline,
-  doubtful: ReadonlyMap<string, string>,
+  doubt: Doubt,
 ): Settled {
   const doubts = new Set<string>();
   const settled = findings.map((finding): Finding => {
@@ -63,11 +67,11 @@ export function settleOrigins(
     const why = origin.evidence.map((e) => {
       if (e.type === "screenshot") return undefined;
       const target = repoFor(liveSource(baseline), parseCodeRef(e.ref).file);
-      return typeof target === "string" ? target : doubtful.get(target.repo);
+      return typeof target === "string" ? target : doubt(target.repo, target.path);
     });
-    const known = why.filter((doubt) => doubt !== undefined);
+    const known = why.filter((reason) => reason !== undefined);
     if (known.length < why.length) return finding;
-    for (const doubt of known) doubts.add(doubt);
+    for (const reason of known) doubts.add(reason);
     const reason = `Backed only by code, and ${[...new Set(known)].join("; ")}.`;
     return { ...finding, origin: { type: "unknown", reason } };
   });
