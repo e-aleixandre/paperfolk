@@ -1,4 +1,10 @@
 import { coherence } from "./coherence.js";
+import {
+  COMPLAINTS_NOT_CHECKED,
+  type ComplaintTally,
+  checkComplaints,
+  type DiaryFile,
+} from "./complaints.js";
 import { type Change, diffSnapshots, underPath } from "./diff.js";
 import { type Parsed, type Problem, parseWith } from "./issues.js";
 import {
@@ -55,6 +61,8 @@ export type CheckInput = {
   /** Parsed report.json, or null when the file is missing. */
   readonly report: unknown;
   readonly probe: EvidenceProbe;
+  /** Every file under diaries/. */
+  readonly diaries: ReadonlyArray<DiaryFile>;
   /** Integrity notices found by the shell (checkout state, unfilled bets). */
   readonly notices?: ReadonlyArray<string>;
 };
@@ -74,6 +82,8 @@ export type CheckResult =
       readonly seal: Seal;
       readonly sheets: ReadonlyArray<EvaluatedSheet>;
       readonly notices: ReadonlyArray<string>;
+      /** Null when the rehearsal was first sealed before complaints were checked. */
+      readonly complaints: ComplaintTally | null;
       readonly exit: 0 | 1 | 3;
     };
 
@@ -394,6 +404,12 @@ export function checkReport(input: CheckInput): CheckResult {
   if (!parsed.ok) return { ok: false, problems: [...ctx.problems, ...parsed.problems] };
   const sheets = evaluateSheets(parsed.value, ctx);
   checkFindings(parsed.value, ctx);
+  const complaints =
+    seal?.complaints_required === true
+      ? checkComplaints(input.diaries, sheets, parsed.value)
+      : null;
+  if (complaints === null) ctx.notices.push(COMPLAINTS_NOT_CHECKED);
+  else ctx.problems.push(...complaints.problems);
   if (seal === null || ctx.problems.length > 0) return { ok: false, problems: ctx.problems };
   const { problems, notices } = coherence({
     seal,
@@ -409,6 +425,7 @@ export function checkReport(input: CheckInput): CheckResult {
     seal,
     sheets,
     notices: [...ctx.notices, ...notices],
+    complaints: complaints === null ? null : complaints.tally,
     exit,
   };
 }

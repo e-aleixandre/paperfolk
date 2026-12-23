@@ -143,6 +143,7 @@ function model(report: unknown = reportValue, history = false): ReportModel {
       ],
       diffFile: () => true,
     },
+    diaries: [],
   });
   if (!result.ok) throw new Error(JSON.stringify(result.problems));
   return {

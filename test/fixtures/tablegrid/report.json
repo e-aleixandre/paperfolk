@@ -168,6 +168,9 @@
           "type": "code",
           "ref": "web/src/ui/config/FloorPlan.tsx:31-40"
         }
+      ],
+      "complaints": [
+        "C1-day1#1"
       ]
     },
     {
@@ -182,6 +185,9 @@
           "type": "screenshot",
           "path": "screenshots/C1/11-mobile-waitlist.png"
         }
+      ],
+      "complaints": [
+        "C1-day1#2"
       ]
     },
     {
@@ -200,6 +206,9 @@
           "type": "code",
           "ref": "web/src/ui/Pages.tsx:68-105"
         }
+      ],
+      "complaints": [
+        "C1-day2#1"
       ]
     },
     {
@@ -240,6 +249,9 @@
           "type": "code",
           "ref": "web/src/public/BookingFlow.tsx:327"
         }
+      ],
+      "complaints": [
+        "C3-day1#1"
       ]
     },
     {
@@ -258,6 +270,9 @@
           "type": "code",
           "ref": "web/src/public/Page.tsx:122-147"
         }
+      ],
+      "complaints": [
+        "C3-day1#2"
       ]
     }
   ],
@@ -266,7 +281,10 @@
       "title": "“Place unpositioned” overlaps table 9 on table 4",
       "type": "false_positive",
       "sheet": "C1",
-      "reason": "The DB gives x 400–470 and 480–620: they are adjacent, not overlapping."
+      "reason": "The DB gives x 400–470 and 480–620: they are adjacent, not overlapping.",
+      "complaints": [
+        "C1-day2#2"
+      ]
     },
     {
       "title": "Notices saying “arrives 222 min early”",

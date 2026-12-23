@@ -183,6 +183,9 @@
           "type": "code",
           "ref": "backoffice/src/features/pricing/PriceSimulatorDialog.tsx:271"
         }
+      ],
+      "complaints": [
+        "C3-day1#1"
       ]
     },
     {
@@ -201,6 +204,9 @@
           "type": "code",
           "ref": "backoffice/src/features/stockCounts/StockCountEditor.tsx:108-110"
         }
+      ],
+      "complaints": [
+        "C3-day1#2"
       ]
     },
     {
@@ -227,7 +233,10 @@
       "title": "“Most ordered” does not appear with 58 coulants sold",
       "type": "environment_artifact",
       "sheet": "C3",
-      "reason": "Sales were seeded through SQL, bypassing the official ingestion."
+      "reason": "Sales were seeded through SQL, bypassing the official ingestion.",
+      "complaints": [
+        "C3-day1#3"
+      ]
     },
     {
       "title": "One sheet's session shows up in another",

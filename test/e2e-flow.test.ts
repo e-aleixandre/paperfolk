@@ -114,10 +114,13 @@ describe("init → seal → snapshot --diff → check → report on the compiled
     );
     mkdirSync(join(dir, "screenshots/C1"), { recursive: true });
     writeFileSync(join(dir, "screenshots/C1/group.png"), PNG);
+    mkdirSync(join(dir, "diaries"));
+    writeFileSync(join(dir, "diaries/C1-day1.md"), "## Complaints\n\nNone\n");
 
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(0);
     expect(check.stdout).toContain("C1 · Harbor Tavern: ship_with_help");
+    expect(check.stdout).toContain("Complaints: none listed (1 diary)");
     expect(check.stdout).toContain("Next: npx paperfolk report --dir=.");
     expect(json(paperfolk(dir, "check", "--json"))).toMatchObject({
       ok: true,

@@ -154,6 +154,8 @@ function rehearse(work: string, name: string, sha: string, keepBets: boolean): s
   if (!keepBets) rmSync(join(dir, "bets.md"));
   mkdirSync(join(dir, "screenshots/C1"), { recursive: true });
   writeFileSync(join(dir, "screenshots/C1/list.png"), PNG);
+  mkdirSync(join(dir, "diaries"));
+  writeFileSync(join(dir, "diaries/C1-day1.md"), "## Complaints\n\nNone\n");
   return dir;
 }
 

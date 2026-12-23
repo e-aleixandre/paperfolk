@@ -118,6 +118,10 @@ Sign in at <URL> as <username>/<password>. You have no access to the code or to 
 Work the way that person would. Keep a diary at <path>: what you tried, what worked, what
 didn't and why, with a screenshot at every step that matters (save them in <screenshots
 folder>). Don't make up anything you didn't see.
+End the diary with a section headed exactly "## Complaints" (in English, whatever language
+you write in): a numbered list (1., 2., 3.…) of anything that failed, confused you or made
+you distrust the product, one complaint per number. Indent any extra lines of a complaint.
+If there was nothing, write only None.
 ```
 
 The customer works in their own box (e.g. `/tmp/work-C1` — use a neutral name that doesn't
@@ -125,7 +129,9 @@ give away the rehearsal), not in the rehearsal
 folder; ask for `diary-day<N>.md` and `screenshots/` at the root of the box. At the end of
 each act, **you copy** their diary to `diaries/<sheet>-day<N>.md` and their screenshots to
 `screenshots/<sheet>/` inside the rehearsal folder: `check` only accepts screenshots stored
-there that are real images.
+there that are real images. If a sheet has several customers, add the role
+(`C1-day1-waiter.md`). If a diary lacks the `## Complaints` section or `check` can't read it,
+ask that customer to fix it: never write complaints for them.
 
 1. **Act 1 (Day 1).** When it ends: `paperfolk snapshot S_1 --diff S_0`.
 2. **The stage manager's night.** Read the diaries and the diff. If a customer got stuck and
@@ -154,10 +160,11 @@ there that are real images.
    the finding's `area`) or `friction` (it's hard, but the promise is kept). A customer with
    `area: delivery` findings can't come out as a plain `ship`: write the guidance or setup
    under `delivery_conditions`. `promise` is optional on a `friction` finding that doesn't
-   touch any promise sold. Before writing `report.json`, go through every complaint in every
-   diary and place it in `findings` or `dismissed` (for a complaint that is true but intended,
-   or never promised, use `false_positive` and explain it in `reason`): leaving one in a diary
-   can drop a real blocker.
+   touch any promise sold. Cite every listed complaint as `<diary>#<number>` (`C1-day2#3`) in
+   the `complaints` of a finding or a dismissed item (if it is true but intended, or never
+   promised, use `false_positive` and explain it in `reason`). `check` rejects the report while
+   one is cited nowhere, but it can't tell whether the triage is right or the list complete:
+   read the whole diary.
 2. **The state of every promise** on every sheet:
    - `verified`: the customer got it done and the evidence backs it up. When the evidence
      doesn't cover the whole promise, write what it doesn't cover in `note` — `report.html`
@@ -268,14 +275,16 @@ something sealed changed, a snapshot predates the first seal or a diff runs back
       "evidence": [
         { "type": "screenshot", "path": "screenshots/C1/08-mobile.png" },
         { "type": "code", "ref": "web/src/sync/store.ts:372-380" }
-      ]
+      ],
+      "complaints": ["C1-day1#1", "C1-day2#1"]
     }
   ],
   "dismissed": [
     {
       "title": "Reminders sent 222 min early",
       "type": "environment_artifact",
-      "reason": "The rehearsal ran outside service hours."
+      "reason": "The rehearsal ran outside service hours.",
+      "complaints": ["C1-day2#2"]
     }
   ],
   "untested": [{ "sheet": "C1", "text": "Offline mode", "reason": "The network was never cut." }]
@@ -296,9 +305,9 @@ Reference:
   optional `change`), `snapshot` (`tag`, optional `field`: a dotted path such as `summary.tables`, or the path `diff` prints, `wines[id=7].soldout`, `wines[0].price`; a `[key=value]` selector must match exactly one item), `code` (`ref`: `path/file.ts:12` or `…:12-20`).
 - **Findings:** `id`, `title`, `sheet`, `promise` (required for a `blocker`), `area`
   (`product` | `offer` | `delivery`), `severity` (`blocker` | `friction`),
-  `after_intervention` (default `false`), `evidence`.
+  `after_intervention` (default `false`), `evidence`, optional `complaints[]`.
 - **Dismissed:** `title`, `type` (`environment_artifact` | `false_positive` |
-  `unconfirmed`), `reason`, optional `sheet`.
+  `unconfirmed`), `reason`, optional `sheet` and `complaints[]`.
 - **Untested:** `text`, `reason`, optional `sheet`.
 
 Evidence paths: screenshots live under the rehearsal folder's `screenshots/`; code is

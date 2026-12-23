@@ -105,7 +105,16 @@ export async function sealCommand(args: SealArgs, io: Io): Promise<number> {
       io.err(`notice: re-sealing with ${taken.join(", ")} already taken; the report will show it.`);
     }
   }
-  const seal: Seal = { paperfolk_seal: 1, sealed_at: new Date().toISOString(), files, history };
+  // The first seal decides: a re-seal neither turns the rule off nor imposes it
+  // on an older record.
+  const required = previous === null || previous.complaints_required === true;
+  const seal: Seal = {
+    paperfolk_seal: 1,
+    sealed_at: new Date().toISOString(),
+    ...(required && { complaints_required: true }),
+    files,
+    history,
+  };
   await writeAtomic(join(args.dir, "seal.json"), `${JSON.stringify(seal, null, 2)}\n`);
   io.out(`Sealed ${seal.sealed_at} · ${sheets.length} valid sheet(s):`);
   for (const [name, hash] of Object.entries(files)) io.out(`  ${hash.slice(0, 12)}  ${name}`);

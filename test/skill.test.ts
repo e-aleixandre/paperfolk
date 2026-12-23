@@ -30,7 +30,12 @@ describe("kit and SKILL.md", () => {
     const result = checkReport({
       rehearsal,
       sheets: [{ file: "sheets/sheet-1.yaml", sheet }],
-      seal: { paperfolk_seal: 1, sealed_at: "2026-12-18T08:00:00.000Z", files: {} },
+      seal: {
+        paperfolk_seal: 1,
+        sealed_at: "2026-12-18T08:00:00.000Z",
+        complaints_required: true,
+        files: {},
+      },
       manifest: {},
       report: JSON.parse(String(block)),
       probe: {
@@ -45,8 +50,21 @@ describe("kit and SKILL.md", () => {
         })),
         diffFile: () => true,
       },
+      diaries: [
+        { file: "diaries/C1-day1.md", text: "## Complaints\n1. Stuck on my phone.\n" },
+        {
+          file: "diaries/C1-day2.md",
+          text: "## Complaints\n1. Still stuck.\n2. A reminder came hours early.\n",
+        },
+      ],
     });
     expect(result.ok ? result.sheets[0]?.computed.verdict : result.problems).toBe("do_not_ship");
+  });
+
+  it("asks each blind customer for the section that check reads", () => {
+    const prompt = /```text\n(You are <role>[\s\S]*?)```/.exec(read("SKILL.md"))?.[1];
+    expect(prompt).toContain('headed exactly "## Complaints"');
+    expect(prompt).toContain("write only None");
   });
 
   it("documents npm and all seven CLI commands in the README", () => {

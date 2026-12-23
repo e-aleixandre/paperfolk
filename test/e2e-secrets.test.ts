@@ -82,7 +82,6 @@ describe("secret guard", () => {
 describe("secret guard · other files", () => {
   it("blocks secrets in every diary, cited or not", () => {
     const dir = sealedRehearsal();
-    mkdirSync(join(dir, "diaries"));
     writeFileSync(join(dir, "diaries/c1-day1.md"), `fine\nmy ${TOKEN} here\n${KEY_HEADER}\n`);
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(2);
@@ -106,7 +105,6 @@ describe("secret guard · other files", () => {
 
   it("withholds a file name that is a secret and flags binary files", () => {
     const dir = sealedRehearsal();
-    mkdirSync(join(dir, "diaries"));
     writeFileSync(join(dir, `diaries/${TOKEN}.md`), "x");
     writeFileSync(join(dir, "diaries/bin.md"), Buffer.from([65, 0, 66]));
     const check = paperfolk(dir, "check");
@@ -119,7 +117,6 @@ describe("secret guard · other files", () => {
 
   it("refuses a diary that is a symlink or lives in a symlinked folder", () => {
     const dir = sealedRehearsal();
-    mkdirSync(join(dir, "diaries"));
     writeFileSync(join(dir, "elsewhere.md"), "ok");
     symlinkSync(join(dir, "elsewhere.md"), join(dir, "diaries/c1-day1.md"));
     expect(paperfolk(dir, "check").stderr).toContain("diaries/c1-day1.md is a symlink");
@@ -132,7 +129,6 @@ describe("secret guard · other files", () => {
 describe("secret guard · every scanned file", () => {
   it("blocks secrets in diff text files, sheets, the config and any diary extension", () => {
     const dir = sealedRehearsal();
-    mkdirSync(join(dir, "diaries"));
     const dirty = `ok\n${TOKEN}\n`;
     const targets = [
       "snapshots/diff-S_0-S_1.txt",
@@ -172,7 +168,6 @@ describe("secret guard · every scanned file", () => {
 
   it("does not follow a symlinked subfolder", () => {
     const dir = sealedRehearsal();
-    mkdirSync(join(dir, "diaries"));
     mkdirSync(join(dir, "outside"));
     writeFileSync(join(dir, "outside/c1.md"), TOKEN);
     symlinkSync(join(dir, "outside"), join(dir, "diaries/week1"));
@@ -183,8 +178,8 @@ describe("secret guard · every scanned file", () => {
 
   it("scans a large clean diary without refusing it", () => {
     const dir = sealedRehearsal();
-    mkdirSync(join(dir, "diaries"));
-    writeFileSync(join(dir, "diaries/huge.md"), Buffer.alloc(9 * 1024 * 1024, 97));
+    const diary = `${"a".repeat(9 * 1024 * 1024)}\n\n## Complaints\n\nNone\n`;
+    writeFileSync(join(dir, "diaries/huge.md"), diary);
     expect(paperfolk(dir, "check").stdout).toContain("Report checks out");
   });
 });

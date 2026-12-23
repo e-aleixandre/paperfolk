@@ -143,6 +143,16 @@ export const EvidenceSchema = z.discriminatedUnion("type", [
 ]);
 export type Evidence = z.infer<typeof EvidenceSchema>;
 
+// "C1-day2#3": the third complaint of diaries/C1-day2.md. One item may resolve
+// several, and one may be cited by several items.
+const ComplaintRefs = z
+  .array(
+    z
+      .string()
+      .regex(/^.+#[1-9][0-9]*$/, 'use "<diary file without .md>#<number>", e.g. "C1-day2#3"'),
+  )
+  .optional();
+
 const EvidenceList = z.array(EvidenceSchema).min(1, "at least one piece of evidence is required");
 const BlockerSchema = z.enum(["product", "offer", "delivery"]);
 export type Blocker = z.infer<typeof BlockerSchema>;
@@ -223,6 +233,7 @@ export const ReportSchema = z.strictObject({
           severity: z.enum(["blocker", "friction"]),
           after_intervention: z.boolean().default(false),
           evidence: EvidenceList,
+          complaints: ComplaintRefs,
         })
         .refine((h) => h.severity !== "blocker" || h.promise !== undefined, {
           message: "a blocker finding must say which promise it blocks",
@@ -237,6 +248,7 @@ export const ReportSchema = z.strictObject({
         type: z.enum(["environment_artifact", "false_positive", "unconfirmed"]),
         reason: Text,
         sheet: IdSchema.optional(),
+        complaints: ComplaintRefs,
       }),
     )
     .default([]),
@@ -254,6 +266,9 @@ export type Manifest = z.infer<typeof Manifest>;
 export const SealSchema = z.strictObject({
   paperfolk_seal: z.literal(1),
   sealed_at: z.iso.datetime(),
+  // Set by the first seal and kept by every re-seal: whether check requires a
+  // destination for each complaint. Absent in rehearsals sealed before 0.1.3.
+  complaints_required: z.literal(true).optional(),
   files: Manifest,
   // Each earlier seal, with what the re-seal that replaced it changed and
   // which snapshots had already been taken by then.

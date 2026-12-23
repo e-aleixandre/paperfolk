@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import type { CheckResult, EvidenceProbe, SnapshotInfo } from "../core/check.js";
 import { checkReport } from "../core/check.js";
+import { complaintsLine, type DiaryFile } from "../core/complaints.js";
 import { betsNotice } from "../core/integrity.js";
 import { formatProblem, type Problem, parseWith } from "../core/issues.js";
 import { type Rehearsal, SnapshotFileSchema } from "../core/schemas.js";
@@ -106,6 +107,7 @@ async function loadRecords(dir: string) {
   ];
   const problems: Problem[] = [];
   const pending: Array<{ rel: string; raw: Buffer }> = [];
+  const diaries: DiaryFile[] = [];
   for (const rel of files) {
     const named = nameProblems(rel);
     problems.push(...named);
@@ -114,20 +116,21 @@ async function loadRecords(dir: string) {
     if (raw === null) continue;
     problems.push(...scanFile(raw, rel));
     if (rel === "report.json" || isSnapshotJson(rel)) pending.push({ rel, raw });
+    if (rel.startsWith("diaries/")) diaries.push({ file: rel, text: raw.toString("utf8") });
   }
   if (problems.length > 0) throw new UsageError(problems.map(formatProblem));
   const snapshots = pending
     .filter(({ rel }) => rel !== "report.json")
     .map(({ rel, raw }) => snapshot(raw, rel));
   const found = pending.find(({ rel }) => rel === "report.json");
-  return { report: found ? parseJson(found.raw, "report.json") : null, snapshots };
+  return { report: found ? parseJson(found.raw, "report.json") : null, snapshots, diaries };
 }
 
 export async function runCheck(
   dir: string,
   image: EvidenceProbe["image"] = (path) => isImageInside(dir, path),
 ): Promise<{ loaded: LoadedRehearsal; result: CheckResult }> {
-  const { report, snapshots } = await loadRecords(dir);
+  const { report, snapshots, diaries } = await loadRecords(dir);
   const loaded = await loadRehearsal(dir);
   const { rehearsal, sheets } = loaded;
   const result = checkReport({
@@ -137,6 +140,7 @@ export async function runCheck(
     report,
     manifest: await currentManifest(dir),
     probe: makeProbe(dir, rehearsal, snapshots, image),
+    diaries,
     notices: await integrityNotices(dir, rehearsal),
   });
   return { loaded, result };
@@ -192,6 +196,7 @@ export async function checkCommand(args: CheckArgs, io: Io): Promise<number> {
     for (const reason of s.computed.insufficient) io.out(`  insufficient evidence: ${reason}`);
     for (const condition of s.computed.conditions) io.out(`  condition: ${condition}`);
   }
+  if (result.complaints !== null) io.out(complaintsLine(result.complaints));
   for (const notice of result.notices) io.err(`notice: ${notice}`);
   const dirArg = `--dir=${shellArg(relative(io.cwd, args.dir) || ".")}`;
   io.out(`Report checks out. Next: npx paperfolk report ${dirArg}`);

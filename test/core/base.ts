@@ -36,7 +36,13 @@ export const sheet: Sheet = {
 };
 
 export const manifest = { "rehearsal.yaml": "a".repeat(64), "sheets/c1.yaml": "b".repeat(64) };
-export const seal = { paperfolk_seal: 1, sealed_at: "2026-12-18T08:00:00.000Z", files: manifest };
+export const seal = {
+  paperfolk_seal: 1,
+  sealed_at: "2026-12-18T08:00:00.000Z",
+  complaints_required: true,
+  files: manifest,
+};
+export const diaries = [{ file: "diaries/C1-day1.md", text: "## Complaints\n\nNone\n" }];
 
 export const snap = (
   tag: string,
@@ -103,6 +109,7 @@ export function input(overrides: Partial<CheckInput> = {}): CheckInput {
     manifest,
     report: report(),
     probe,
+    diaries,
     ...overrides,
   };
 }
