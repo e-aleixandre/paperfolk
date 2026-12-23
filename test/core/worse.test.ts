@@ -64,7 +64,7 @@ describe("does this change make anything worse?", () => {
         { id: "C1.a", record: fails("product"), critical: false },
         { id: "C1.b", record: rescue },
         { id: "C1.c", record: configured },
-        { id: "C1.d", record: untested },
+        { id: "C1.d", record: untested, critical: false },
       ]),
       evaluated("C2", [{ id: "a", record: fails("delivery") }]),
     ];
@@ -83,6 +83,28 @@ describe("does this change make anything worse?", () => {
     );
     expect(answer([many])[1]).toContain("C1.a, C1.b, C1.c and 2 more.");
   });
+});
+
+describe("does this change make anything worse? · untested promises", () => {
+  it("does not know while a critical promise is untested, and still says Yes", () => {
+    const sheets = (...ids: string[]) => [
+      evaluated("C1", [
+        ...ids.map((id) => ({ id, record: untested })),
+        { id: "C1.z", record: untested, critical: false },
+      ]),
+    ];
+    expect(answer(sheets("C1.a"))).toEqual([
+      "We don't know",
+      "1 critical promise was not tested: C1.a.",
+    ]);
+    const many = ["C1.a", "C1.b", "C1.c", "C1.d"];
+    const gap = "4 critical promises were not tested: C1.a, C1.b, C1.c and 1 more.";
+    expect(answer(sheets(...many), finding("F1", "existing"))).toEqual(["We don't know", gap]);
+    expect(answer(sheets(...many), finding("F1", "new"))).toEqual([
+      "Yes: 1 new finding, and it blocks no promise",
+      gap,
+    ]);
+  });
 
   it("says No only when every finding was already live, and names what was not tested", () => {
     expect(answer(green)).toEqual([
@@ -92,7 +114,7 @@ describe("does this change make anything worse?", () => {
     const mixed = [
       evaluated("C1", [
         { id: "C1.a", record: fails("product") },
-        { id: "C1.b", record: untested },
+        { id: "C1.b", record: untested, critical: false },
       ]),
     ];
     const known = blocker("F1", "C1.a", "existing");
@@ -102,8 +124,8 @@ describe("does this change make anything worse?", () => {
       "1 promise was not tested.",
     ]);
     const twoUntested = evaluated("C2", [
-      { id: "C2.a", record: untested },
-      { id: "C2.b", record: untested },
+      { id: "C2.a", record: untested, critical: false },
+      { id: "C2.b", record: untested, critical: false },
     ]);
     expect(answer([twoUntested], known, finding("F2", "existing"))).toEqual([
       "No, as far as the rehearsal went",

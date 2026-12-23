@@ -1,7 +1,7 @@
 import type { EvaluatedSheet, SnapshotInfo } from "./check.js";
 import type { Problem } from "./issues.js";
 import type { Blocker, Evidence, Finding, PromiseRecord, Report, Seal } from "./schemas.js";
-import { type Outcome, promiseLabel } from "./verdict.js";
+import type { Outcome } from "./verdict.js";
 
 // Rules that tie the parts of the record together: the timeline (seal
 // before any snapshot, interventions owned up to), and findings that must
@@ -177,29 +177,11 @@ export function findingsAgainst(
   return findings.filter((f) => f.sheet === sheet && f.promise === promise.id);
 }
 
-// Usually right (a friction makes a kept promise harder), so not an error. But
-// a green over a finding that breaks the promise looks exactly the same.
-function contradicted(input: CoherenceInput, out: Out): void {
-  const named = input.sheets.flatMap((s) =>
-    s.outcomes.flatMap((outcome) => {
-      const against = findingsAgainst(s.sheet.id, outcome, input.report.findings);
-      const label = promiseLabel(s.sheet.id, outcome.promise.id);
-      return against.length === 0 ? [] : [`${label} (${against.map((f) => f.id).join(", ")})`];
-    }),
-  );
-  if (named.length > 0) {
-    out.notices.push(
-      `verified promises with a finding: ${named.join("; ")}. Read each finding beside its promise: if an essential part does not work, the promise is failed`,
-    );
-  }
-}
-
 export function coherence(input: CoherenceInput): Out {
   const out: Out = { problems: [], notices: [] };
   timeline(input, out);
   findings(input, out);
   rescuedEvidence(input, out);
   duplicates(input, out);
-  contradicted(input, out);
   return out;
 }

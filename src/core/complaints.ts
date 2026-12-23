@@ -243,32 +243,22 @@ function checkRefs(
   return new Set(items.flatMap((item) => item.refs));
 }
 
-// A finding shared by two customers is filed under one of them, so this can be
-// right. But it is also how a serious complaint disappears into another
-// customer's dismissal, so those go first.
+// A complaint confirmed under another customer is not lost; one that is only
+// dismissed there may be, since the reason was written about someone else.
 function misfiled(sheets: ReadonlyArray<EvaluatedSheet>, report: Report): string[] {
   const ownerOf = owners(sheets);
-  const items = [
-    ...report.dismissed.map((item) => ({ ...item, dropped: true })),
-    ...report.findings.map((item) => ({ ...item, dropped: false })),
-  ];
-  const refs = new Set(items.flatMap((item) => item.complaints ?? []));
-  const found: string[] = [];
-  const dismissed: string[] = [];
-  for (const ref of refs) {
+  const confirmed = new Set(report.findings.flatMap((f) => f.complaints ?? []));
+  const refs = new Set(report.dismissed.flatMap((d) => d.complaints ?? []));
+  const elsewhere = [...refs].flatMap((ref) => {
     const owner = ownerOf(`diaries/${ref.slice(0, ref.lastIndexOf("#"))}.md`);
-    const citing = items.filter((item) => item.complaints?.includes(ref));
-    if (owner === undefined) continue;
-    if (citing.some(({ sheet }) => sheet === undefined || sheet === owner)) continue;
-    const where = [...new Set(citing.map(({ sheet }) => sheet))].join(", ");
-    if (citing.every((item) => item.dropped))
-      dismissed.push(`${plain(ref)} (dismissed in ${where})`);
-    else found.push(`${plain(ref)} (in ${where})`);
-  }
-  const elsewhere = [...dismissed, ...found];
+    const cited = report.dismissed.filter((d) => d.complaints?.includes(ref)).map((d) => d.sheet);
+    if (owner === undefined || confirmed.has(ref)) return [];
+    if (cited.some((id) => id === undefined || id === owner)) return [];
+    return [`${plain(ref)} (in ${[...new Set(cited)].join(", ")})`];
+  });
   if (elsewhere.length === 0) return [];
   return [
-    `complaints resolved only in another customer's sheet: ${elsewhere.join("; ")}. Check that each finding or dismissal answers what that customer wrote`,
+    `complaints dismissed only in another customer's sheet: ${elsewhere.join("; ")}. Check that each reason answers what that customer wrote`,
   ];
 }
 

@@ -49,6 +49,13 @@ function withBaseline(dir: string): void {
   writeFileSync(file, 'export const roles = ["owner", "manager"];\n');
 }
 
+/** The only critical promise MenuDeck leaves untested, C3.variance, made non-critical. */
+function nothingCriticalUntested(dir: string): void {
+  const path = join(dir, "sheets/sheet-3.yaml");
+  const [before, after] = readFileSync(path, "utf8").split("id: C3.variance");
+  writeFileSync(path, `${before}id: C3.variance${after?.replace("true", "false")}`);
+}
+
 const origin = (type: "new" | "existing", ...evidence: Item[]) => ({
   type,
   reason: "Repeated on the live revision.",
@@ -75,22 +82,36 @@ const question = "Does this change make anything worse?";
 
 describe("check and report · a change to a live product", () => {
   const dir = rehearsed(withBaseline);
-  const plain = rehearsed();
 
   it("does not know until every finding is compared, and names those that are not", () => {
     setOrigins(dir, origin("existing"));
     const check = paperfolk(dir, "check");
     expect(check.code, check.stderr).toBe(3);
     expect(check.stdout).toContain(
-      `${question} We don't know.\n  origin not checked: H2, H3\n  2 findings were not checked against the live version.\n`,
+      `${question} We don't know.\n  origin not checked: H2, H3\n  2 findings were not checked against the live version.\n  1 critical promise was not tested: C3.variance.\n`,
     );
     expect(page(dir)).toContain('<p class="answer">We don&#39;t know</p>');
   });
 
-  it("answers No when all of it was live already, with the same verdict and exit code", () => {
+  it("does not say No with a critical promise untested, even if every finding was live", () => {
     setOrigins(dir, origin("existing"), origin("existing"), origin("existing", inLiveCode));
     const check = paperfolk(dir, "check");
-    expect(check.code, check.stderr).toBe(3);
+    expect(check.code).toBe(3);
+    expect(check.stdout).toContain(
+      `${question} We don't know.\n  1 critical promise was not tested: C3.variance.\n`,
+    );
+    expect(page(dir)).toContain("1 critical promise was not tested: C3.variance.");
+  });
+
+  it("answers No when all of it was live already, with the same verdict and exit code", () => {
+    const plain = rehearsed(nothingCriticalUntested);
+    const dir = rehearsed((path) => {
+      withBaseline(path);
+      nothingCriticalUntested(path);
+    });
+    setOrigins(dir, origin("existing"), origin("existing"), origin("existing", inLiveCode));
+    const check = paperfolk(dir, "check");
+    expect(check.code, check.stderr).toBe(0);
     expect(check.stdout).toContain(`${question} No, as far as the rehearsal went.\n`);
     expect(check.stdout).toContain("  2 promises were not tested.\n");
     const { worse, ...rest } = json(paperfolk(dir, "check", "--json"));
@@ -110,12 +131,13 @@ describe("check and report · a change to a live product", () => {
     expect(json(paperfolk(dir, "check", "--json"))["worse"]).toEqual({
       answer: "yes",
       headline: yes,
-      details: [],
+      details: ["1 critical promise was not tested: C3.variance."],
       baseline: "main@4c0d9f6",
       new: ["H2"],
       new_blockers: [],
       unchecked: [],
       unexplained: [],
+      untested_critical: ["C3.variance"],
     });
     const html = page(dir);
     expect(html.indexOf(yes)).toBeGreaterThan(0);
@@ -181,18 +203,14 @@ describe("check and report · the baseline of a record", () => {
 });
 
 describe("check · honesty", () => {
-  it("shows a finding beside the verified promise it names, with one notice", () => {
+  it("shows a finding beside the verified promise it names", () => {
     const dir = rehearsed();
-    const check = paperfolk(dir, "check");
-    expect(check.code).toBe(3);
-    expect(check.stderr.match(/verified promises with a finding/g)).toHaveLength(1);
-    expect(check.stderr).toContain("C3.margin (H1); C3.stock-count (H2). Read each finding");
     const html = page(dir);
     expect(html).toContain("<b>Finding</b> The stock count is lost on reload");
     expect(html).not.toContain("make anything worse");
   });
 
-  it("notices a complaint that only another customer's sheet resolves", () => {
+  it("notices a complaint dismissed only in another customer's sheet", () => {
     const dir = rehearsed();
     edit(dir, ({ findings, dismissed }) => {
       const [, count] = findings;
@@ -208,7 +226,7 @@ describe("check · honesty", () => {
     const check = paperfolk(dir, "check");
     expect(check.code).toBe(3);
     expect(check.stderr).toContain(
-      "notice: complaints resolved only in another customer's sheet: C3-day1#2 (dismissed in C2). Check that",
+      "notice: complaints dismissed only in another customer's sheet: C3-day1#2 (in C2). Check that",
     );
     edit(dir, ({ dismissed }) => delete dismissed.at(-1)?.["sheet"]);
     expect(paperfolk(dir, "check").stderr).not.toContain("another customer's sheet");

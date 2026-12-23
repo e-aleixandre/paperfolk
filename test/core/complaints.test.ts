@@ -395,19 +395,17 @@ describe("checkReport · rehearsals first sealed before the rule", () => {
   });
 });
 
-describe("a complaint resolved only in another sheet", () => {
+describe("a complaint dismissed only in another sheet", () => {
   const other = { ...sheet, id: "C2", promises: [{ id: "C2.a", text: "Pays", critical: true }] };
   const paid = { id: "C2.a", state: "verified", evidence: [screenshot] };
   const own = { id: "F1", title: "Slow", area: "product", severity: "friction" };
-  const finding = (id: string) => ({ ...own, sheet: id, evidence: [screenshot], complaints });
+  const finding = (id: string) => ({ ...own, sheet: id, evidence: [screenshot] });
   const dropped = (id?: string) => ({
     title: "No",
     type: "unconfirmed",
     reason: "Not seen",
     ...(id !== undefined && { sheet: id }),
-    complaints,
   });
-  const complaints = ["C1-day1#1"];
   const noticed = (findings: unknown[], dismissed: unknown[], file = "C1-day1") => {
     const first = report().sheets;
     const cite = (item: unknown) => ({ ...(item as object), complaints: [`${file}#1`] });
@@ -430,21 +428,23 @@ describe("a complaint resolved only in another sheet", () => {
       }),
     );
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
-    return result.notices.filter((n) => n.startsWith("complaints resolved only"));
+    return result.notices.filter((n) => n.startsWith("complaints dismissed only"));
   };
 
   it("is noticed once, naming the complaint and where it went", () => {
     expect(noticed([], [dropped("C2")])).toEqual([
-      "complaints resolved only in another customer's sheet: C1-day1#1 (dismissed in C2). Check that each finding or dismissal answers what that customer wrote",
+      "complaints dismissed only in another customer's sheet: C1-day1#1 (in C2). Check that each reason answers what that customer wrote",
     ]);
-    expect(noticed([finding("C2")], [dropped("C2")])[0]).toContain(": C1-day1#1 (in C2). ");
   });
 
-  it("is fine when its own sheet or an item without a sheet also answers it", () => {
+  it("is fine when it is confirmed anywhere, or its own sheet or no sheet dismisses it", () => {
+    expect(noticed([finding("C2")], [])).toEqual([]);
+    expect(noticed([finding("C2")], [dropped("C2")])).toEqual([]);
+    expect(noticed([], [dropped("C2"), dropped("C1")])).toEqual([]);
     expect(noticed([finding("C1")], [dropped("C2")])).toEqual([]);
     expect(noticed([finding("C2")], [dropped()])).toEqual([]);
     expect(noticed([], [dropped()])).toEqual([]);
     // Not the diary of any sheet: nothing says whose complaint it is.
-    expect(noticed([finding("C2")], [], "notes")).toEqual([]);
+    expect(noticed([], [dropped("C2")], "notes")).toEqual([]);
   });
 });

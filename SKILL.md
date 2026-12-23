@@ -175,8 +175,10 @@ otherwise leave the rehearsal unfinished.
    promised, use `false_positive` and explain it in `reason`). `check` rejects the report while
    one is cited nowhere, but it can't tell whether the triage is right or the list complete:
    read the whole diary and triage the problems it tells too, listed or not. It warns when a
-   complaint is resolved only in another customer's sheet, and when a finding names a
-   `verified` promise: read both sides again.
+   complaint is dismissed only in another customer's sheet. Before leaving a promise
+   `verified` when a finding names it, read both again. With `state_root`, a finding about data
+   leaking between customers goes under the affected customer, or is proven by a screenshot or
+   code.
    **With a `baseline`, find the `origin` of every finding**, frictions included: repeat the
    failing step on the live revision in a disposable environment, or read that revision's code.
    Never write to production. It is `existing` if the live version does the same, `new` if it
@@ -237,8 +239,9 @@ something sealed changed, a snapshot predates the first seal or a diff runs back
 
 With a `baseline`, `check` also answers "Does this change make anything worse?", which changes
 neither the verdicts nor the exit code: **Yes** with any `new` finding; otherwise **We don't
-know** while a finding has no checked origin, or a failed or rescued promise has no `blocker`
-finding that explains it; otherwise **No**, as far as the rehearsal went.
+know** while a finding has no checked origin, a failed or rescued promise has no `blocker`
+finding that explains it, or a critical promise is `untested`; otherwise **No**, as far as the
+rehearsal went.
 
 ### `report.json`
 

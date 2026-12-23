@@ -1,11 +1,11 @@
 import type { EvaluatedSheet } from "./check.js";
 import type { Finding } from "./schemas.js";
-import { promiseLabel } from "./verdict.js";
+import { type Outcome, promiseLabel } from "./verdict.js";
 
 // "Does this change make anything worse?", for a rehearsal with a baseline.
 // Computed, never written, like the verdict, and independent of it. Whatever
-// was not compared with the live version makes the answer "We don't know":
-// only a complete comparison can say "No".
+// was not compared with the live version, or a critical promise nobody tested,
+// makes the answer "We don't know": only a complete comparison can say "No".
 
 export const WORSE_QUESTION = "Does this change make anything worse?";
 
@@ -24,22 +24,23 @@ export type Worse = {
   readonly unchecked: ReadonlyArray<string>;
   /** Failed or rescued promises that no blocker finding explains. */
   readonly unexplained: ReadonlyArray<string>;
+  readonly untested_critical: ReadonlyArray<string>;
 };
 
-function unexplained(sheets: ReadonlyArray<EvaluatedSheet>, findings: ReadonlyArray<Finding>) {
+function promisesWhere(
+  sheets: ReadonlyArray<EvaluatedSheet>,
+  test: (outcome: Outcome, sheet: string) => boolean,
+): string[] {
   return sheets.flatMap(({ sheet, outcomes }) =>
     outcomes
-      .filter(
-        ({ promise, record }) =>
-          (record.state === "failed" ||
-            (record.state === "after_intervention" && record.intervention.type === "rescue")) &&
-          !findings.some(
-            (f) => f.severity === "blocker" && f.sheet === sheet.id && f.promise === promise.id,
-          ),
-      )
+      .filter((outcome) => test(outcome, sheet.id))
       .map(({ promise }) => promiseLabel(sheet.id, promise.id)),
   );
 }
+
+const wentWrong = ({ record }: Outcome): boolean =>
+  record.state === "failed" ||
+  (record.state === "after_intervention" && record.intervention.type === "rescue");
 
 function yes(found: number, blockers: number): string {
   if (found === 1) {
@@ -52,16 +53,25 @@ function yes(found: number, blockers: number): string {
 
 const MAX_NAMED = 3;
 
-function missing(unchecked: number, promises: ReadonlyArray<string>): string[] {
+function named(promises: ReadonlyArray<string>): string {
   const more = promises.length - MAX_NAMED;
-  const named = `${promises.slice(0, MAX_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `${promises.slice(0, MAX_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+const were = (n: number, one: string): string => `${n} ${one}${n === 1 ? " was" : "s were"}`;
+
+function gapsIn(gaps: Pick<Worse, "unchecked" | "unexplained" | "untested_critical">): string[] {
+  const { unchecked, unexplained, untested_critical: untested } = gaps;
   return [
-    ...(unchecked === 0
+    ...(unchecked.length === 0
       ? []
-      : [
-          `${unchecked} ${unchecked === 1 ? "finding was" : "findings were"} not checked against the live version.`,
-        ]),
-    ...(promises.length === 0 ? [] : [`No blocker finding explains what went wrong in ${named}.`]),
+      : [`${were(unchecked.length, "finding")} not checked against the live version.`]),
+    ...(unexplained.length === 0
+      ? []
+      : [`No blocker finding explains what went wrong in ${named(unexplained)}.`]),
+    ...(untested.length === 0
+      ? []
+      : [`${were(untested.length, "critical promise")} not tested: ${named(untested)}.`]),
   ];
 }
 
@@ -78,9 +88,20 @@ export function computeWorse(
     new: ids(added),
     new_blockers: ids(added.filter((f) => f.severity === "blocker")),
     unchecked: ids(of("unknown")),
-    unexplained: unexplained(sheets, findings),
+    unexplained: promisesWhere(
+      sheets,
+      (outcome, sheet) =>
+        wentWrong(outcome) &&
+        !findings.some(
+          (f) => f.severity === "blocker" && f.sheet === sheet && f.promise === outcome.promise.id,
+        ),
+    ),
+    untested_critical: promisesWhere(
+      sheets,
+      ({ promise, record }) => promise.critical && record.state === "untested",
+    ),
   };
-  const gaps = missing(rest.unchecked.length, rest.unexplained);
+  const gaps = gapsIn(rest);
   if (added.length > 0) {
     const headline = yes(added.length, rest.new_blockers.length);
     return { answer: "yes", headline, details: gaps, ...rest };
@@ -88,16 +109,12 @@ export function computeWorse(
   if (gaps.length > 0) {
     return { answer: "unknown", headline: "We don't know", details: gaps, ...rest };
   }
-  const untested = sheets
-    .flatMap((s) => s.outcomes)
-    .filter((o) => o.record.state === "untested").length;
+  const untested = promisesWhere(sheets, ({ record }) => record.state === "untested").length;
   const details = [
     findings.length === 0
       ? "The rehearsal confirmed no findings."
       : `${findings.length === 1 ? "The only finding was" : `All ${findings.length} findings were`} already in the live version.`,
-    ...(untested === 0
-      ? []
-      : [`${untested} ${untested === 1 ? "promise was" : "promises were"} not tested.`]),
+    ...(untested === 0 ? [] : [`${were(untested, "promise")} not tested.`]),
   ];
   return { answer: "no", headline: "No, as far as the rehearsal went", details, ...rest };
 }
