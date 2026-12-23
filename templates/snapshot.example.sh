@@ -6,8 +6,9 @@
 #   - READ-ONLY: a user with SELECT only, and a READ ONLY transaction.
 #   - Write a single JSON document to stdout (warnings go to stderr).
 #   - Paperfolk passes the tag (S_0, S_1, S_1b, S_2…) as the last argument
-#     and in PAPERFOLK_TAG. Use stable ids in every collection: the diff
-#     matches by `id`, not by position.
+#     and in PAPERFOLK_TAG. Give every item a stable `id` in every list
+#     (nested lists too): lists without `id` are compared by position, so
+#     adding one item can make another look like it changed.
 set -euo pipefail
 tag="${1:?usage: snapshot.sh <tag>}"
 : "${PAPERFOLK_READ_ONLY:?run it through npx paperfolk snapshot}"

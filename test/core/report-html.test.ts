@@ -318,3 +318,84 @@ describe("portable evidence", () => {
     expect(page).not.toContain("data:");
   });
 });
+
+describe("notes", () => {
+  const uri =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFgAI/ScL1WQAAAABJRU5ErkJggg==";
+
+  it("renders promise notes beside each promise without hiding them and screenshot notes in promises and findings", () => {
+    const withNotes = structuredClone(reportValue);
+    const promises = withNotes.sheets[0]?.promises;
+    const finding = withNotes.findings[0];
+    if (!promises || !finding) throw new Error("fixture");
+    Object.assign(promises[0] ?? {}, { note: "Setup note on intervention" });
+    Object.assign(promises[1] ?? {}, {
+      note: "Verified on CSV only; PDF upload not exercised",
+      evidence: [{ ...screenshot, note: "Promise screenshot caption" }],
+    });
+    Object.assign(promises[4] ?? {}, { note: "Failed note on blocker" });
+    Object.assign(finding.evidence[0] ?? {}, { note: "Finding screenshot caption" });
+
+    const plain = renderReport(model(withNotes));
+    expect(plain).toContain(
+      '<span>Allergies<small class="note">Verified on CSV only; PDF upload not exercised</small></span>',
+    );
+    expect(plain).toContain('<small class="note">Setup note on intervention</small>');
+    expect(plain).toContain('<small class="note">Failed note on blocker</small>');
+    expect(plain).toContain(
+      '<span class="ev-shot"><a href="../rehearsal/screenshots/C1/14%2Bgroup.png">14+group.png</a><small class="ev-note">Promise screenshot caption</small></span>',
+    );
+    expect(plain).toContain(
+      '<span class="ev-shot"><a href="../rehearsal/screenshots/C1/14%2Bgroup.png">screenshot screenshots/C1/14+group.png</a><small class="ev-note">Finding screenshot caption</small></span>',
+    );
+
+    const embedded = renderReport({
+      ...model(withNotes),
+      images: new Map([[screenshot.path, uri]]),
+    });
+    expect(embedded).toContain(
+      `<span>14+group.png</span><small class="ev-note">Promise screenshot caption</small></summary></details>`,
+    );
+    expect(embedded).toContain(
+      `<span>screenshot screenshots/C1/14+group.png</span><small class="ev-note">Finding screenshot caption</small></summary></details>`,
+    );
+    expect(embedded).toContain(
+      '<small class="note">Verified on CSV only; PDF upload not exercised</small>',
+    );
+  });
+
+  it("escapes HTML and redacts local filesystem paths in promise and screenshot notes", () => {
+    const hostile = structuredClone(reportValue);
+    const promise = hostile.sheets[0]?.promises[1];
+    const finding = hostile.findings[0];
+    if (!promise || !finding) throw new Error("fixture");
+    Object.assign(promise, {
+      note: `Caveat ${XSS} from /home/alice/private/rehearsal.log`,
+      evidence: [{ ...screenshot, note: `Shot ${XSS} at /tmp/box-1/out.png` }],
+    });
+    Object.assign(finding.evidence[0] ?? {}, {
+      note: `Finding ${XSS} at /Users/bob/run/a.png`,
+    });
+
+    const page = renderReport(model(hostile));
+    expect(page).not.toContain("<img");
+    expect(page).not.toContain("/home/alice");
+    expect(page).not.toContain("/tmp/box-1");
+    expect(page).not.toContain("/Users/bob");
+    expect(page).toContain(
+      "Caveat &lt;img src=x onerror=&quot;alert(1)&quot;&gt; from [local path]",
+    );
+    expect(page).toContain("Shot &lt;img src=x onerror=&quot;alert(1)&quot;&gt; at [local path]");
+    expect(page).toContain(
+      "Finding &lt;img src=x onerror=&quot;alert(1)&quot;&gt; at [local path]",
+    );
+  });
+
+  it("emits no note markup for records without notes", () => {
+    const plain = renderReport(model(reportValue));
+    const body = plain.slice(plain.indexOf("<body>"));
+    expect(body).not.toContain('class="note"');
+    expect(body).not.toContain('class="ev-shot"');
+    expect(body).not.toContain('class="ev-note"');
+  });
+});

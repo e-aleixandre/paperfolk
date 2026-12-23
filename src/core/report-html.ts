@@ -94,10 +94,14 @@ function evidenceLink(e: Evidence, { base, images }: ReportModel, short = false)
   switch (e.type) {
     case "screenshot": {
       const label = short ? basename(e.path) : `screenshot ${e.path}`;
-      if (!images) return html`<a href="${hrefTo(base, e.path)}">${label}</a>`;
+      const note = e.note === undefined ? EMPTY : html`<small class="ev-note">${e.note}</small>`;
+      if (!images) {
+        const link = html`<a href="${hrefTo(base, e.path)}">${label}</a>`;
+        return e.note === undefined ? link : html`<span class="ev-shot">${link}${note}</span>`;
+      }
       const src = images.get(e.path);
       if (!src) throw new Error(`Missing embedded screenshot: ${e.path}`);
-      return html`<details class="shot"><summary><img src="${src}" alt="Screenshot: ${basename(e.path)}"><span>${label}</span></summary></details>`;
+      return html`<details class="shot"><summary><img src="${src}" alt="Screenshot: ${basename(e.path)}"><span>${label}</span>${note}</summary></details>`;
     }
     case "snapshot": {
       const label = e.field === undefined || short ? e.tag : `${e.tag} · ${e.field}`;
@@ -142,7 +146,11 @@ function promises(sheet: EvaluatedSheet, model: ReportModel): Html {
       record.state === "after_intervention"
         ? html`<span class="tag">AFTER INTERVENTION</span>`
         : EMPTY;
-    return html`<li><span class="pstate ${record.state}">${stateLabel(record)} ${crit}${tag}</span><span>${promise.text}</span>${ev}</li>`;
+    const note =
+      record.state !== "untested" && record.note !== undefined
+        ? html`<small class="note">${record.note}</small>`
+        : EMPTY;
+    return html`<li><span class="pstate ${record.state}">${stateLabel(record)} ${crit}${tag}</span><span>${promise.text}${note}</span>${ev}</li>`;
   });
   return html`<section class="ledger"><div class="rubric"><span>State</span><h3>Promises sold · ${sheet.sheet.id}</h3><span>Evidence</span></div>
 <ul class="promises">${rows}</ul></section>`;

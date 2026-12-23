@@ -58,7 +58,9 @@ If `paperfolk` is not on PATH, run the commands below with `npx` (for example,
    `tablet` or `mobile` — one person with two devices is two roles but a single blind
    customer who switches viewport; if the sheet says "mobile or computer", pick one and say
    so in `profile`); the **promises sold**, each with a stable `id` and
-   `critical: true|false`; and the **Day 1** and **Day 2** tasks in business language. Set
+   `critical: true|false`; and the **Day 1** and **Day 2** tasks in business language. Write
+   one observable outcome per promise, and avoid absolutes ("never", "whatever they do")
+   unless that is literally what was sold. Set
    `mutates_state: true` on every promise that writes data (sign-up, sold out, deletion…):
    `check` won't accept screenshots alone as proof for it. Include at least one empty
    account: it's the sheet that pays off most. If there isn't one, don't fake it: declare it
@@ -92,15 +94,17 @@ have to change them, `paperfolk seal --force` keeps the previous seal in `histor
    web, workers, queues, cron. Note every PID, container and port you create. If a remote
    demo is already running, follow "Remote environment" under Variants.
 2. Give each account its own origin if they would share cookies (`c1.lvh.me`, `c2.lvh.me`…):
-   on `localhost`, sessions overwrite each other.
+   on `localhost`, sessions overwrite each other. The product's admin panel and public site
+   can also share a cookie on `localhost`, so give them separate origins too.
 3. Create the accounts and their starting point **through official channels** (UI or API).
 4. Copy `snapshot.example.sh` to `snapshot.sh` and adapt the query: JSON with one collection
    per business entity and a stable `id` on every item. The reader must **also see what
    guests don't** (inactive, draft, hidden items): a reader built on the public API turns a
    failed sign-up into "0 sign-ups" and can't tell deleted from hidden. Don't change it
    midway: `check` rejects citing snapshots taken by different readers.
-5. Smoke test: one screenshot of each account on its device. Then run
-   `paperfolk snapshot S_0`.
+5. Smoke test: before `S_0`, run the most important journey end to end, background jobs
+   included, with separate test data that does not alter the customers' starting point (a
+   screenshot per account is not enough). Then run `paperfolk snapshot S_0`.
 
 ## Phase 3 · Blind customers in two acts (≈15 min)
 
@@ -116,7 +120,8 @@ didn't and why, with a screenshot at every step that matters (save them in <scre
 folder>). Don't make up anything you didn't see.
 ```
 
-The customer works in their own box (e.g. `/tmp/paperfolk-box-C1`), not in the rehearsal
+The customer works in their own box (e.g. `/tmp/work-C1` — use a neutral name that doesn't
+give away the rehearsal), not in the rehearsal
 folder; ask for `diary-day<N>.md` and `screenshots/` at the root of the box. At the end of
 each act, **you copy** their diary to `diaries/<sheet>-day<N>.md` and their screenshots to
 `screenshots/<sheet>/` inside the rehearsal folder: `check` only accepts screenshots stored
@@ -149,9 +154,14 @@ there that are real images.
    the finding's `area`) or `friction` (it's hard, but the promise is kept). A customer with
    `area: delivery` findings can't come out as a plain `ship`: write the guidance or setup
    under `delivery_conditions`. `promise` is optional on a `friction` finding that doesn't
-   touch any promise sold.
+   touch any promise sold. Before writing `report.json`, go through every complaint in every
+   diary and place it in `findings` or `dismissed`: leaving one in a diary can drop a real
+   blocker.
 2. **The state of every promise** on every sheet:
-   - `verified`: the customer got it done and the evidence backs it up.
+   - `verified`: the customer got it done and the evidence backs it up. When the evidence
+     doesn't cover the whole promise, write what it doesn't cover in `note` — `report.html`
+     shows it beside the promise. If the uncovered part is essential to a critical promise,
+     it is not `verified`.
    - `failed` + `blocked_by`: `product` (the code has to change), `offer` (what was sold
      doesn't exist that way) or `delivery` (guidance or setup would fix it, but the remedy
      wasn't tested during the rehearsal).
@@ -375,7 +385,7 @@ reading tools or a terminal: the tool list enforces blindness, not the instructi
 
 **Antigravity / moa.** Put this file in the project's skills folder or link it from
 `AGENTS.md`. Blind customers are async subagents with a browser and an empty working
-directory outside the repo (e.g. `/tmp/paperfolk-box-C1`), holding only their task. A fast
+directory outside the repo (e.g. `/tmp/work-C1`), holding only their task. A fast
 model is enough for a customer; use the most capable one for the stage manager and the
 triage.
 
